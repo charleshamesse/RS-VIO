@@ -1,17 +1,16 @@
-use crate::datasets::ImuData;
 use crate::datasets::config::Config;
+use crate::datasets::CameraModelType;
+use crate::datasets::ImuData;
+use crate::estimator::sliding_window::SlidingWindow;
 use crate::estimator::Frame;
 use crate::feature_tracker::StereoPatchTracker;
 use crate::types::{Matrix4x4, UnitQuaternion, Vector3};
 use crate::viewers::Viewer;
+use anyhow::Result;
 use camera_intrinsic_model::GenericModel;
 use image::{DynamicImage, GrayImage};
-use anyhow::Result;
 use nalgebra as na;
 use std::time::Instant;
-use crate::estimator::sliding_window::SlidingWindow;
-use crate::datasets::CameraModelType;
-
 
 /// Placeholder estimator implementation.
 /// Currently mimics the control flow and logging structure of the C++ Estimator::process_frame,
@@ -62,7 +61,6 @@ impl<'a> Estimator<'a> {
         left_cam: Option<CameraModelType>,
         right_cam: Option<CameraModelType>,
     ) -> Self {
-        
         // Use provided cameras or create from config
         let (left_cam, right_cam) = match (left_cam, right_cam) {
             (Some(l), Some(r)) => (l, r),
@@ -75,8 +73,9 @@ impl<'a> Estimator<'a> {
         let keyframe_window_size = config.keyframe_management.keyframe_window_size as usize;
         let grid_size = config.feature_detection.grid_cols;
         let optical_flow_max_iterations = config.feature_detection.optical_flow_max_iterations;
-        let optical_flow_convergence_threshold = config.feature_detection.optical_flow_convergence_threshold;
-        
+        let optical_flow_convergence_threshold =
+            config.feature_detection.optical_flow_convergence_threshold;
+
         Estimator {
             frame_id_counter: 0,
             frames_since_last_keyframe: 0,
@@ -93,7 +92,7 @@ impl<'a> Estimator<'a> {
             right_cam,
             T_B_Cl: T_B_Cl,
             T_B_Cr: T_B_Cr,
-            trajectory: Vec::new()
+            trajectory: Vec::new(),
         }
     }
 
@@ -112,7 +111,10 @@ impl<'a> Estimator<'a> {
         self.frames_since_last_keyframe += 1;
 
         if self.enable_debug_output {
-            log::debug!("============================== Frame {} ==============================", self.frame_id_counter);
+            log::debug!(
+                "============================== Frame {} ==============================",
+                self.frame_id_counter
+            );
         }
 
         // Timing placeholders
@@ -123,11 +125,11 @@ impl<'a> Estimator<'a> {
 
         // Frame creation
         let frame_creation_start = Instant::now();
-        
+
         // Create GrayImage objects directly from input slices (no clone needed for tracking)
         let img_w = self.config.camera.image_width;
         let img_h = self.config.camera.image_height;
-        
+
         let left_img = match GrayImage::from_raw(img_w, img_h, left_image.to_vec()) {
             Some(img) => img,
             None => {
@@ -166,7 +168,6 @@ impl<'a> Estimator<'a> {
         let remaped = camera_intrinsic_model::remap(&img_l8, &xmap, &ymap);
         remaped.save("remaped0.png").unwrap();
         */
-        
 
         // Create frame (images are not stored, only features will be added)
         let mut current_frame = Frame::from_stereo_images(
@@ -187,46 +188,55 @@ impl<'a> Estimator<'a> {
 
         // Patch tracking
         let tracking_start = Instant::now();
-        self.stereo_patch_tracker.process_frame(&left_img, &right_img, &mut current_frame);
+        self.stereo_patch_tracker
+            .process_frame(&left_img, &right_img, &mut current_frame);
         patch_tracking_time_ms = tracking_start.elapsed().as_secs_f64() * 1000.0;
         self.view_patch_tracking_results(&current_frame, &left_img, &right_img, img_w, img_h);
 
         // Motion tracking - only if the sliding window is full (has initialized keyframes)
-        if self.sliding_window.is_full() { // DEBUG
+        if self.sliding_window.is_full() {
+            // DEBUG
             let motion_tracking_start = Instant::now();
             let motion_tracking_result = self.sliding_window.track_motion(&current_frame);
             match motion_tracking_result {
                 Ok(Some(T_W_B)) => {
                     // Apply the optimized pose to the current frame
                     current_frame.state.T_W_B = T_W_B;
-                    
+
                     // Check if translation and rotation since last keyframe is large enough to trigger a keyframe
-                    let T_W_B_last_kf = self.sliding_window.get_keyframe_poses().last().unwrap().clone();
+                    let T_W_B_last_kf = self
+                        .sliding_window
+                        .get_keyframe_poses()
+                        .last()
+                        .unwrap()
+                        .clone();
                     let T_rel = T_W_B * T_W_B_last_kf.try_inverse().unwrap();
                     let t_rel = T_rel.fixed_view::<3, 1>(0, 3).into_owned();
                     let R_rel = T_rel.fixed_view::<3, 3>(0, 0).into_owned();
                     let e_rel = Vector3::from([
                         UnitQuaternion::from_matrix(&R_rel).euler_angles().0,
                         UnitQuaternion::from_matrix(&R_rel).euler_angles().1,
-                        UnitQuaternion::from_matrix(&R_rel).euler_angles().2]
-                    );
+                        UnitQuaternion::from_matrix(&R_rel).euler_angles().2,
+                    ]);
                     log::debug!("[Estimator] Translation since last keyframe: {:.2?}, Euler angles since last keyframe: {:.2?}", t_rel, e_rel);
 
                     // Check if translation and rotation since last keyframe is large enough to trigger a keyframe
-                    let translation_threshold = self.config.keyframe_management.translation_threshold;
+                    let translation_threshold =
+                        self.config.keyframe_management.translation_threshold;
                     let rotation_threshold = self.config.keyframe_management.rotation_threshold;
 
                     if t_rel.norm() > translation_threshold || e_rel.norm() > rotation_threshold {
                         log::debug!("[Estimator] Translation and rotation since last keyframe are large enough to trigger a keyframe");
                         current_frame.is_keyframe = true;
-                    }
-                    else {
+                    } else {
                         current_frame.is_keyframe = false;
                     }
                     self.view_motion_tracking_results(&T_W_B);
                 }
                 Ok(None) => {
-                    log::warn!("[Estimator] Motion tracking failed (optimization did not converge)");
+                    log::warn!(
+                        "[Estimator] Motion tracking failed (optimization did not converge)"
+                    );
                 }
                 Err(e) => {
                     log::error!("[Estimator] Motion tracking error: {:?}", e);
@@ -246,7 +256,7 @@ impl<'a> Estimator<'a> {
             optimization_time_ms = optimization_start.elapsed().as_secs_f64() * 1000.0;
             self.view_optimization_results();
         }
-        
+
         // Final timing summary
         let total_duration_ms = total_start_time.elapsed().as_secs_f64() * 1000.0;
         log::debug!(
@@ -257,7 +267,7 @@ impl<'a> Estimator<'a> {
             optimization_time_ms,
             total_duration_ms
         );
-    
+
         Ok(())
     }
 
@@ -269,13 +279,26 @@ impl<'a> Estimator<'a> {
     }
 
     /// Visualize tracking results: stereo images with tracked features.
-    fn view_patch_tracking_results(&mut self, frame: &Frame, left_img: &GrayImage, right_img: &GrayImage, width: u32, height: u32) {
+    fn view_patch_tracking_results(
+        &mut self,
+        frame: &Frame,
+        left_img: &GrayImage,
+        right_img: &GrayImage,
+        width: u32,
+        height: u32,
+    ) {
         if let Some(v) = &mut self.viewer {
             // Collect pixel coordinates into temporary vectors so we can pass slices.
-            let left_points: Vec<(usize, [f32; 2])> =
-                frame.left_features().iter().map(|f| (f.feature_id, f.pixel_coord)).collect();
-            let right_points: Vec<(usize, [f32; 2])> =
-                frame.right_features().iter().map(|f| (f.feature_id, f.pixel_coord)).collect();
+            let left_points: Vec<(usize, [f32; 2])> = frame
+                .left_features()
+                .iter()
+                .map(|f| (f.feature_id, f.pixel_coord))
+                .collect();
+            let right_points: Vec<(usize, [f32; 2])> = frame
+                .right_features()
+                .iter()
+                .map(|f| (f.feature_id, f.pixel_coord))
+                .collect();
 
             v.log_image_with_features_colored(
                 left_img.as_raw(),
@@ -307,7 +330,13 @@ impl<'a> Estimator<'a> {
             let left_cam_path = format!("{}_left", pose_path);
             let T_W_Cl = T_W_B * self.T_B_Cl;
             v.log_pose(T_W_Cl, left_cam_path.as_str());
-            v.log_camera_frustum(left_focal_length, width, height, left_cam_path.as_str(),0.4);
+            v.log_camera_frustum(
+                left_focal_length,
+                width,
+                height,
+                left_cam_path.as_str(),
+                0.4,
+            );
         }
     }
 
@@ -315,7 +344,9 @@ impl<'a> Estimator<'a> {
     fn view_optimization_results(&mut self) {
         if let Some(v) = &mut self.viewer {
             // Map points
-            let colored_points: Vec<(usize, [f32; 3])> = self.sliding_window.map_points
+            let colored_points: Vec<(usize, [f32; 3])> = self
+                .sliding_window
+                .map_points
                 .iter()
                 .map(|(&feature_id, &point)| (feature_id, point))
                 .collect();
@@ -337,9 +368,14 @@ impl<'a> Estimator<'a> {
                 let T_W_Cl = T_W_B * self.T_B_Cl;
                 v.log_pose(T_W_Cl, left_cam_path.as_str());
                 let size = 0.2; // if pose_id == system_poses.len() - 1 { 0.5 } else { 0.2 };
-                v.log_camera_frustum(left_focal_length, width, height, left_cam_path.as_str(), size);
-            
-                
+                v.log_camera_frustum(
+                    left_focal_length,
+                    width,
+                    height,
+                    left_cam_path.as_str(),
+                    size,
+                );
+
                 // Log right camera pose and frustum for last pose
                 // Removed for now as it made too much clutter
                 /*
@@ -354,9 +390,14 @@ impl<'a> Estimator<'a> {
             }
 
             // History of keyframe poses
-            let mat =  self.sliding_window.get_keyframe_poses().first().unwrap().clone();
+            let mat = self
+                .sliding_window
+                .get_keyframe_poses()
+                .first()
+                .unwrap()
+                .clone();
             self.trajectory.push(mat);
-            
+
             // Display trajectory as a continuous 3D path
             v.log_trajectory(&self.trajectory, "trajectory/path");
             // log::info!("[Estimator] System position: {:?}, {:?}, {:?}", mat[0][3], mat[1][3], mat[2][3]);

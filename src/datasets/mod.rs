@@ -1,14 +1,13 @@
-pub mod euroc_player;
-pub mod tum_vi_player;
-pub mod fourseasons_player;
 pub mod config;
+pub mod euroc_player;
+pub mod fourseasons_player;
+pub mod tum_vi_player;
 
+use crate::datasets::config::Config;
+use camera_intrinsic_model::generic_model::CameraModel;
 use camera_intrinsic_model::models::opencv5::OpenCVModel5;
 use camera_intrinsic_model::models::EUCM;
-use camera_intrinsic_model::generic_model::CameraModel;
 use nalgebra034; // TODO find a way to avoid this dependency (currently used for camera models)
-use crate::datasets::config::Config;
-
 
 // Image data structure
 #[derive(Debug, Clone)]
@@ -49,8 +48,6 @@ impl FrameContext {
     }
 }
 
-
-
 // Result structure with statistics
 #[derive(Debug, Default)]
 pub struct PlayerResult {
@@ -90,9 +87,7 @@ impl CameraModelType {
 /// Create camera models from config
 /// This helper function creates camera models from the configuration
 /// for both left and right cameras. Supports OpenCVModel5 and EUCM models.
-pub fn create_camera_models_from_config(
-    config: &Config,
-) -> (CameraModelType, CameraModelType) {
+pub fn create_camera_models_from_config(config: &Config) -> (CameraModelType, CameraModelType) {
     let cam = &config.camera;
 
     // Determine left camera model type
@@ -106,8 +101,8 @@ pub fn create_camera_models_from_config(
             cam.left_intrinsics.get(1).copied().unwrap_or(500.0), // fy
             cam.left_intrinsics.get(2).copied().unwrap_or(320.0), // cx
             cam.left_intrinsics.get(3).copied().unwrap_or(240.0), // cy
-            cam.left_distortion.get(0).copied().unwrap_or(0.5),  // alpha
-            cam.left_distortion.get(1).copied().unwrap_or(1.0),  // beta
+            cam.left_distortion.get(0).copied().unwrap_or(0.5),   // alpha
+            cam.left_distortion.get(1).copied().unwrap_or(1.0),   // beta
         ];
         let eucm_params = nalgebra034::DVector::from_vec(eucm_params_vec);
         CameraModelType::EUCM(EUCM::new(&eucm_params, cam.image_width, cam.image_height))
@@ -122,10 +117,14 @@ pub fn create_camera_models_from_config(
             cam.left_distortion.get(1).copied().unwrap_or(0.0), // k2
             cam.left_distortion.get(2).copied().unwrap_or(0.0), // p1
             cam.left_distortion.get(3).copied().unwrap_or(0.0), // p2
-            cam.left_distortion.get(4).copied().unwrap_or(0.0)  // k3
+            cam.left_distortion.get(4).copied().unwrap_or(0.0), // k3
         ];
         let left_params = nalgebra034::DVector::from_vec(left_params_vec);
-        CameraModelType::OpenCV5(OpenCVModel5::new(&left_params, cam.image_width, cam.image_height))
+        CameraModelType::OpenCV5(OpenCVModel5::new(
+            &left_params,
+            cam.image_width,
+            cam.image_height,
+        ))
     };
 
     // Determine right camera model type
@@ -137,8 +136,8 @@ pub fn create_camera_models_from_config(
             cam.right_intrinsics.get(1).copied().unwrap_or(500.0), // fy
             cam.right_intrinsics.get(2).copied().unwrap_or(320.0), // cx
             cam.right_intrinsics.get(3).copied().unwrap_or(240.0), // cy
-            cam.right_distortion.get(0).copied().unwrap_or(0.5),  // alpha
-            cam.right_distortion.get(1).copied().unwrap_or(1.0),  // beta
+            cam.right_distortion.get(0).copied().unwrap_or(0.5),   // alpha
+            cam.right_distortion.get(1).copied().unwrap_or(1.0),   // beta
         ];
         let eucm_params = nalgebra034::DVector::from_vec(eucm_params_vec);
         CameraModelType::EUCM(EUCM::new(&eucm_params, cam.image_width, cam.image_height))
@@ -153,11 +152,15 @@ pub fn create_camera_models_from_config(
             cam.right_distortion.get(1).copied().unwrap_or(0.0), // k2
             cam.right_distortion.get(2).copied().unwrap_or(0.0), // p1
             cam.right_distortion.get(3).copied().unwrap_or(0.0), // p2
-            cam.right_distortion.get(4).copied().unwrap_or(0.0)  // k3
+            cam.right_distortion.get(4).copied().unwrap_or(0.0), // k3
         ];
         let right_params = nalgebra034::DVector::from_vec(right_params_vec);
-        CameraModelType::OpenCV5(OpenCVModel5::new(&right_params, cam.image_width, cam.image_height))
+        CameraModelType::OpenCV5(OpenCVModel5::new(
+            &right_params,
+            cam.image_width,
+            cam.image_height,
+        ))
     };
-    
+
     (left_cam, right_cam)
 }
