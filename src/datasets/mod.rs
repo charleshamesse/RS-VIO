@@ -1,6 +1,7 @@
 pub mod euroc_player;
 pub mod tum_vi_player;
 pub mod fourseasons_player;
+pub mod thermal_player;
 pub mod config;
 
 use camera_intrinsic_model::models::opencv5::OpenCVModel5;

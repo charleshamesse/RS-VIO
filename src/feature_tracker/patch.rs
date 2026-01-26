@@ -17,7 +17,7 @@ pub struct Pattern52 {
     pub pattern_matrix: na::SMatrix<f32, 2, PATTERN52_SIZE>,
 
     // FPN addition
-    pub orthonormal_basis: na::SMatrix<f32, 52, 2>,
+    pub basis: na::SMatrix<f32, 52, 2>,
 }
 impl Pattern52 {
     pub const PATTERN_RAW: [[f32; 2]; PATTERN52_SIZE] = [
@@ -75,28 +75,42 @@ impl Pattern52 {
         [3.0, -7.0],
     ];
 
-    pub fn set_orthonormalize_basis(
+    pub fn set_basis(
         &mut self,
-        t: na::SVector::<f32, 52>,
+        // t: na::SVector::<f32, 52>,
+        greyscale_image: &GrayImage,
         // basis: na::SVector::<f32, 52>, 
-        orthonormal_basis: &mut na::SMatrix::<f32, 52, 2>,
+        basis: &mut na::SMatrix::<f32, 52, 2>,
     ) {
         let ones = na::SVector::<f32, 52>::repeat(1.0);
 
-        let mut q1 = t;
-        let n1 = q1.norm();
-        if n1 < 1e-6 { /* mark invalid */ }
-        q1 /= n1;
+        // let mut q1 = greyscale_image.as_raw().iter().enumerate().map(|(i, _)| {
+        //     let pattern_pos = Self::PATTERN_RAW[i];
+        //     let p = self.pos
+        //         + na::SVector::<f32, 2>::new(
+        //             pattern_pos[0] / self.pattern_scale_down,
+        //             pattern_pos[1] / self.pattern_scale_down,
+        //         );
+        //     if image_utilities::inbound(greyscale_image, p.x, p.y, 2) {
+        //         let val_grad = image_utilities::image_grad(greyscale_image, p.x, p.y);
+        //         val_grad[0]
+        //     } else {
+        //         0.0
+        //     }
+        // }).collect::<na::SVector<f32, 52>>();
+        // let n1 = q1.norm();
+        // if n1 < 1e-6 { /* mark invalid */ }
+        // q1 /= n1;
         
         // TODO: Add a better basis than ones
-        let mut q2 = ones - q1 * (q1.dot(&ones));
-        let n2 = q2.norm();
-        if n2 < 1e-6 { /* mark invalid */ }
-        q2 /= n2;
+        // let mut q2 = ones - q1 * (q1.dot(&ones));
+        // let n2 = q2.norm();
+        // if n2 < 1e-6 { /* mark invalid */ }
+        // q2 /= n2;
 
         // let mut A = na::SMatrix::<f32, 52, 2>::zeros();
-        orthonormal_basis.set_column(0, &q1);
-        orthonormal_basis.set_column(1, &q2);
+        // basis.set_column(0, &q1);
+        // basis.set_column(1, &basis);
     }
 
 
@@ -152,7 +166,7 @@ impl Pattern52 {
     }
     pub fn new(greyscale_image: &GrayImage, px: f32, py: f32) -> Pattern52 {
         let mut j_se2 = na::SMatrix::<f32, PATTERN52_SIZE, 3>::zeros();
-        let mut orthonormal_basis = na::SMatrix::<f32, 52, 2>::zeros();
+        let mut basis = na::SMatrix::<f32, 52, 2>::zeros();
         let pattern_scale_down = 2.0;
         
         // Pre-compute pattern matrix once (2x52, transposed from 52x2)
@@ -168,9 +182,9 @@ impl Pattern52 {
             h_se2_inv_j_se2_t: na::SMatrix::<f32, 3, 52>::zeros(),
             pattern_scale_down,
             pattern_matrix,
-            orthonormal_basis,
+            basis,
         };
-        p.set_orthonormalize_basis(self::data, &mut orthonormal_basis);
+        p.set_basis(greyscale_image, &mut basis);
 
         p.set_data_jac_se2(greyscale_image, &mut j_se2);
         let h_se2 = j_se2.transpose() * j_se2;

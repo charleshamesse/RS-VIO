@@ -1,0 +1,32 @@
+%YAML:1.0
+---
+
+# Camera Parameters (EuRoC dataset specific)
+# Image dimensions and processing parameters
+camera:
+  image_width: 640            # Image width in pixels (EuRoC standard)
+  image_height: 512           # Image height in pixels (EuRoC standard)  
+  
+  # Left camera (cam0) intrinsics
+  left_intrinsics: [513.11461, 512.7959, 315.975718, 257.40389]  # [fx, fy, cx, cy]
+  left_distortion: [-0.4376619, 0.188, -7.192557378e-05, 3.079708870e-05]  # [k1, k2, p1, p2]
+  left_model: "pinhole-radtan"
+  
+# Keyframe and Windowing Parameters
+# Controls keyframe selection and sliding window management
+keyframe_management:
+  keyframe_window_size: 10
+  translation_threshold: 0.05  # Minimum translation (meters) since last keyframe to trigger new keyframe
+  rotation_threshold: 0.05  # Minimum rotation (radians) since last keyframe to trigger new keyframe
+
+# Feature Detection Parameters
+# Controls how corner features are detected using goodFeaturesToTrack
+feature_detection:
+  grid_size: 50
+  max_features_per_grid: 1   # Maximum features allowed per grid cell
+  optical_flow_max_iterations: 20
+  optical_flow_convergence_threshold: 0.01
+
+optimization:
+  pnp_max_iterations: 10
+  bundle_adjustment_max_iterations: 20
