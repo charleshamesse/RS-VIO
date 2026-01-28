@@ -11,4 +11,4 @@ pub use datasets::{PlayerConfig, PlayerResult};
 pub use datasets::euroc_player::{EurocPlayer};
 pub use datasets::tum_vi_player::{TUMVIPlayer}; 
 pub use datasets::fourseasons_player::{FourSeasonsPlayer};
-pub use datasets::thermal_player::{M2DGRPlayer};
+pub use datasets::m2dgr_player::{M2DGRPlayer};

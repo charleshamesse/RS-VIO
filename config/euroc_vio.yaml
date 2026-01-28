@@ -4,6 +4,7 @@
 # Camera Parameters (EuRoC dataset specific)
 # Image dimensions and processing parameters
 camera:
+  monocular: false              # Use monocular setup (true) or stereo setup (false)
   image_width: 752            # Image width in pixels (EuRoC standard)
   image_height: 480           # Image height in pixels (EuRoC standard)  
   

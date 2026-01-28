@@ -60,7 +60,7 @@ impl EurocPlayer {
         };
 
         // Create camera models from config
-        let (left_cam, right_cam) = match Self::create_camera_models_from_config(&cfg) {
+        let cam = match Self::create_camera_models_from_config(&cfg) {
             Ok(cams) => cams,
             Err(e) => {
                 result.error_message = format!("Failed to create camera models: {}", e);
@@ -73,7 +73,14 @@ impl EurocPlayer {
         let mut estimator = {
             let viewer_ref: Option<&mut dyn Viewer> =
                 viewer.as_deref_mut().map(|v| v as &mut dyn Viewer);
-            Estimator::new_with_cameras(cfg, viewer_ref, Some(left_cam), Some(right_cam))
+            match cam {
+                crate::datasets::CameraConfiguration::Monocular(left_cam) => {
+                    Estimator::new_with_cameras(cfg, viewer_ref, Some(left_cam), None)
+                },
+                crate::datasets::CameraConfiguration::Stereo(left_cam, right_cam) => {
+                    Estimator::new_with_cameras(cfg, viewer_ref, Some(left_cam), Some(right_cam))
+                }
+            }
         };
         Self::initialize_estimator(&mut estimator, &image_data);
 
@@ -250,7 +257,7 @@ impl EurocPlayer {
     /// Create camera models from config using the datasets module helper function
     fn create_camera_models_from_config(
         config: &Config,
-    ) -> Result<(crate::datasets::CameraModelType, crate::datasets::CameraModelType)> {
+    ) -> Result<(crate::datasets::CameraConfiguration)> {
         Ok(crate::datasets::create_camera_models_from_config(config))
     }
 

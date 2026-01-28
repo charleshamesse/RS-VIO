@@ -14,7 +14,7 @@ pub struct M2DGRPlayer;
 
 impl M2DGRPlayer {
     pub fn new() -> Self {
-        M2DGRPlayer
+        M2DGRPlayer 
     }
 
     pub fn run(&self, config: PlayerConfig) -> PlayerResult {
@@ -73,8 +73,17 @@ impl M2DGRPlayer {
         let mut estimator = {
             let viewer_ref: Option<&mut dyn Viewer> =
                 viewer.as_deref_mut().map(|v| v as &mut dyn Viewer);
-            Estimator::new_with_cameras(cfg, viewer_ref, Some(thermal_cam), None)
+
+            match thermal_cam {
+                crate::datasets::CameraConfiguration::Monocular(left_cam) => {
+                    Estimator::new_with_cameras(cfg, viewer_ref, Some(left_cam), None)
+                },
+                crate::datasets::CameraConfiguration::Stereo(left_cam, right_cam) => {
+                    Estimator::new_with_cameras(cfg, viewer_ref, Some(left_cam), Some(right_cam))
+                }
+            }
         };
+
         Self::initialize_estimator(&mut estimator, &image_data);
 
         // Process frames
@@ -284,8 +293,8 @@ impl M2DGRPlayer {
     /// For thermal monocular setup, we use the left camera config
     fn create_camera_model_from_config(
         config: &Config,
-    ) -> Result<crate::datasets::CameraModelType> {
-        Ok(crate::datasets::create_camera_models_from_config(config).0)
+    ) -> Result<crate::datasets::CameraConfiguration> {
+        Ok(crate::datasets::create_camera_models_from_config(config))
     }
 
     fn initialize_estimator<'a>(_estimator: &mut Estimator<'a>, _image_data: &[ImageData]) {

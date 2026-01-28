@@ -13,6 +13,8 @@ pub struct Config {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CameraConfig {
+    #[serde(rename = "monocular")]
+    pub monocular: bool,
     #[serde(rename = "image_width")]
     pub image_width: u32,
     #[serde(rename = "image_height")]

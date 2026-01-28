@@ -64,10 +64,10 @@ impl<'a> Estimator<'a> {
     ) -> Self {
         
         // Use provided cameras or create from config
-        let (left_cam, right_cam) = match (left_cam, right_cam) {
-            (Some(l), Some(r)) => (l, r),
-            _ => crate::datasets::create_camera_models_from_config(&config),
-        };
+        // let (left_cam, right_cam) = match (left_cam, right_cam) {
+        //     (Some(l), Some(r)) => (l, r),
+        //     _ => crate::datasets::create_camera_models_from_config(&config),
+        // };
 
         // Compute the transformation from left to right (T_C1_C0) as in compute_stereo.
         let T_B_Cl = if !config.camera.T_B_Cl.is_empty() {
@@ -86,23 +86,84 @@ impl<'a> Estimator<'a> {
         let optical_flow_max_iterations = config.feature_detection.optical_flow_max_iterations;
         let optical_flow_convergence_threshold = config.feature_detection.optical_flow_convergence_threshold;
         
-        Estimator {
-            frame_id_counter: 0,
-            frames_since_last_keyframe: 0,
-            enable_debug_output: true,
-            config,
-            stereo_patch_tracker: StereoPatchTracker::<6>::new(
-                grid_size,
-                optical_flow_max_iterations,
-                optical_flow_convergence_threshold,
-            ),
-            sliding_window: SlidingWindow::new(keyframe_window_size),
-            viewer,
-            left_cam,
-            right_cam: Some(right_cam),
-            T_B_Cl: T_B_Cl,
-            T_B_Cr: T_B_Cr,
-            trajectory: Vec::new()
+        match (left_cam, right_cam) {
+            (Some(l), Some(r)) => Estimator {
+                frame_id_counter: 0,
+                frames_since_last_keyframe: 0,
+                enable_debug_output: true,
+                config,
+                stereo_patch_tracker: StereoPatchTracker::<6>::new(
+                    grid_size,
+                    optical_flow_max_iterations,
+                    optical_flow_convergence_threshold,
+                ),
+                sliding_window: SlidingWindow::new(keyframe_window_size),
+                viewer,
+                left_cam: l,
+                right_cam: Some(r),
+                T_B_Cl: T_B_Cl,
+                T_B_Cr: T_B_Cr,
+                trajectory: Vec::new()
+            },
+            (Some(l), None) => Estimator {
+                frame_id_counter: 0,
+                frames_since_last_keyframe: 0,
+                enable_debug_output: true,
+                config,
+                stereo_patch_tracker: StereoPatchTracker::<6>::new(
+                    grid_size,
+                    optical_flow_max_iterations,
+                    optical_flow_convergence_threshold,
+                ),
+                sliding_window: SlidingWindow::new(keyframe_window_size),
+                viewer,
+                left_cam: l,
+                right_cam: None,
+                T_B_Cl: T_B_Cl,
+                T_B_Cr: None,
+                trajectory: Vec::new()
+            },
+            _ => {
+                let cams = crate::datasets::create_camera_models_from_config(&config);
+                match cams {
+                    crate::datasets::CameraConfiguration::Monocular(left_cam) => Estimator {
+                        frame_id_counter: 0,
+                        frames_since_last_keyframe: 0,
+                        enable_debug_output: true,
+                        config,
+                        stereo_patch_tracker: StereoPatchTracker::<6>::new(
+                            grid_size,
+                            optical_flow_max_iterations,
+                            optical_flow_convergence_threshold,
+                        ),
+                        sliding_window: SlidingWindow::new(keyframe_window_size),
+                        viewer,
+                        left_cam: left_cam,
+                        right_cam: None,
+                        T_B_Cl: T_B_Cl,
+                        T_B_Cr: None,
+                        trajectory: Vec::new()
+                    },
+                    crate::datasets::CameraConfiguration::Stereo(left_cam, right_cam) => Estimator {
+                        frame_id_counter: 0,
+                        frames_since_last_keyframe: 0,
+                        enable_debug_output: true,
+                        config,
+                        stereo_patch_tracker: StereoPatchTracker::<6>::new(
+                            grid_size,
+                            optical_flow_max_iterations,
+                            optical_flow_convergence_threshold,
+                        ),
+                        sliding_window: SlidingWindow::new(keyframe_window_size),
+                        viewer,
+                        left_cam: left_cam,
+                        right_cam: Some(right_cam),
+                        T_B_Cl: T_B_Cl,
+                        T_B_Cr: T_B_Cr,
+                        trajectory: Vec::new()
+                    },
+                }
+            }
         }
     }
 
@@ -198,7 +259,6 @@ impl<'a> Estimator<'a> {
             self.frame_id_counter as i32,
             self.left_cam.clone(),
             self.T_B_Cl,
-            self.T_B_Cr,
         ) };
 
         // Attach IMU measurements if available.

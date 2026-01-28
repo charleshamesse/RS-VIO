@@ -13,6 +13,7 @@ use crate::datasets::CameraModelType;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FrameType {
     Stereo,
+    Monocular,
 }
 
 /// Simplified stereo frame representation for VIO.
@@ -102,17 +103,15 @@ impl Frame {
         timestamp_ns: i64,
         frame_id: i32,
         left_cam: CameraModelType,
-        // right_cam: Option<CameraModelType>,
-        T_B_Cl: Matrix4x4,
-        T_B_Cr: Option<Matrix4x4>,
+        T_B_C: Matrix4x4,
     ) -> Self {
         Self {
             timestamp_ns,
             frame_id,
-            frame_type: FrameType::Stereo,
+            frame_type: FrameType::Monocular,
             left_cam,
             right_cam: None,
-            state: State::new(T_B_Cl, T_B_Cr),
+            state: State::new(T_B_C, None),
             imu_from_last_frame: Vec::new(),
             imu_since_last_keyframe: Vec::new(),
             is_keyframe: true,
