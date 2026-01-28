@@ -38,31 +38,44 @@ pub struct PatchTracker<const N: u32> {
     last_keypoint_id: usize,
     tracked_points_map: HashMap<usize, na::Affine2<f32>>,
     previous_image_pyramid: Vec<GrayImage>,
+    grid_size: u32,
+    optical_flow_max_iterations: usize,
+    optical_flow_convergence_threshold: f32,
 }
 impl<const LEVELS: u32> PatchTracker<LEVELS> {
-    pub fn process_frame(&mut self, greyscale_image: &GrayImage) {
+    pub fn new(grid_size: u32, optical_flow_max_iterations: u32, optical_flow_convergence_threshold: f64) -> Self {
+        Self {
+            last_keypoint_id: 0,
+            tracked_points_map: HashMap::new(),
+            previous_image_pyramid: Vec::new(),
+            grid_size,
+            optical_flow_max_iterations: optical_flow_max_iterations as usize,
+            optical_flow_convergence_threshold: optical_flow_convergence_threshold as f32,
+        }
+    }
+
+    pub fn process_frame(&mut self, greyscale_image: &GrayImage, frame: &mut crate::estimator::Frame) {
         // build current image pyramid
         let current_image_pyramid: Vec<GrayImage> = build_image_pyramid(greyscale_image, LEVELS);
 
         if !self.previous_image_pyramid.is_empty() {
-            info!("old points {}", self.tracked_points_map.len());
+            log::debug!("[FeatureTracker] Number of old points in cam0: {}", self.tracked_points_map.len());
             // track prev points
             // Default values for PatchTracker (not used in estimator)
-            const DEFAULT_OPTICAL_FLOW_MAX_ITERATIONS: usize = 30;
-            const DEFAULT_OPTICAL_FLOW_CONVERGENCE_THRESHOLD: f32 = 0.005;
+            // const DEFAULT_OPTICAL_FLOW_MAX_ITERATIONS: usize = 30;
+            // const DEFAULT_OPTICAL_FLOW_CONVERGENCE_THRESHOLD: f32 = 0.005;
             self.tracked_points_map = track_points::<LEVELS>(
                 &self.previous_image_pyramid,
                 &current_image_pyramid,
                 &self.tracked_points_map,
-                DEFAULT_OPTICAL_FLOW_MAX_ITERATIONS,
-                DEFAULT_OPTICAL_FLOW_CONVERGENCE_THRESHOLD,
+                self.optical_flow_max_iterations,
+                self.optical_flow_convergence_threshold,
             );
-            info!("tracked old points {}", self.tracked_points_map.len());
+            log::debug!("[FeatureTracker] Number of tracked old points in cam0: {}", self.tracked_points_map.len());
         }
         // add new points
         // Default grid_size for PatchTracker (not used in estimator)
-        const DEFAULT_GRID_SIZE: u32 = 30;
-        let new_points = add_points(&self.tracked_points_map, greyscale_image, DEFAULT_GRID_SIZE);
+        let new_points = add_points(&self.tracked_points_map, greyscale_image, self.grid_size);
         for point in &new_points {
             let mut v = na::Affine2::<f32>::identity();
 
@@ -74,6 +87,12 @@ impl<const LEVELS: u32> PatchTracker<LEVELS> {
 
         // update saved image pyramid
         self.previous_image_pyramid = current_image_pyramid;
+
+        let tracked_points = self.get_track_points();
+        for (id, (x, y)) in tracked_points {
+            let f = Feature::new(id, [x, y]);
+            frame.add_left_feature(f);
+        }
     }
     pub fn get_track_points(&self) -> HashMap<usize, (f32, f32)> {
         self.tracked_points_map
@@ -119,7 +138,7 @@ impl<const LEVELS: u32> StereoPatchTracker<LEVELS> {
         let current_image_pyramid1: Vec<GrayImage> = if let Some(img1) = greyscale_image1 {
             build_image_pyramid(img1, LEVELS)
         } else {
-            vec![]
+            panic!("[StereoPatchTracker] Right image is required for stereo patch tracking.")
         };
 
         // not initialized

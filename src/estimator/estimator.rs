@@ -1,7 +1,7 @@
 use crate::datasets::ImuData;
 use crate::datasets::config::Config;
 use crate::estimator::Frame;
-use crate::feature_tracker::StereoPatchTracker;
+use crate::feature_tracker::{PatchTracker, StereoPatchTracker};
 use crate::types::{Matrix4x4, UnitQuaternion, Vector3};
 use crate::viewers::Viewer;
 use camera_intrinsic_model::GenericModel;
@@ -12,6 +12,11 @@ use std::time::Instant;
 use crate::estimator::sliding_window::SlidingWindow;
 use crate::datasets::CameraModelType;
 
+
+pub enum TrackerType<const N: u32> {
+    PatchTracker(PatchTracker<N>),
+    StereoPatchTracker(StereoPatchTracker<N>),
+}
 
 /// Placeholder estimator implementation.
 /// Currently mimics the control flow and logging structure of the C++ Estimator::process_frame,
@@ -24,7 +29,7 @@ pub struct Estimator<'a> {
     /// Full configuration loaded from YAML (used to derive intrinsics, etc.).
     pub(crate) config: Config,
     /// Patch-based stereo tracker reused across all frames.
-    stereo_patch_tracker: StereoPatchTracker<6>,
+    patch_tracker: TrackerType<6>,
     /// Sliding window of keyframes for bundle adjustment optimization.
     sliding_window: SlidingWindow,
     /// Optional viewer used for visualization; outlives the estimator.
@@ -92,11 +97,11 @@ impl<'a> Estimator<'a> {
                 frames_since_last_keyframe: 0,
                 enable_debug_output: true,
                 config,
-                stereo_patch_tracker: StereoPatchTracker::<6>::new(
+                patch_tracker: TrackerType::StereoPatchTracker(StereoPatchTracker::<6>::new(
                     grid_size,
                     optical_flow_max_iterations,
                     optical_flow_convergence_threshold,
-                ),
+                )),
                 sliding_window: SlidingWindow::new(keyframe_window_size),
                 viewer,
                 left_cam: l,
@@ -110,11 +115,11 @@ impl<'a> Estimator<'a> {
                 frames_since_last_keyframe: 0,
                 enable_debug_output: true,
                 config,
-                stereo_patch_tracker: StereoPatchTracker::<6>::new(
+                patch_tracker: TrackerType::PatchTracker(PatchTracker::<6>::new(
                     grid_size,
                     optical_flow_max_iterations,
                     optical_flow_convergence_threshold,
-                ),
+                )),
                 sliding_window: SlidingWindow::new(keyframe_window_size),
                 viewer,
                 left_cam: l,
@@ -131,11 +136,11 @@ impl<'a> Estimator<'a> {
                         frames_since_last_keyframe: 0,
                         enable_debug_output: true,
                         config,
-                        stereo_patch_tracker: StereoPatchTracker::<6>::new(
+                        patch_tracker: TrackerType::PatchTracker(PatchTracker::<6>::new(
                             grid_size,
                             optical_flow_max_iterations,
                             optical_flow_convergence_threshold,
-                        ),
+                        )),
                         sliding_window: SlidingWindow::new(keyframe_window_size),
                         viewer,
                         left_cam: left_cam,
@@ -149,11 +154,11 @@ impl<'a> Estimator<'a> {
                         frames_since_last_keyframe: 0,
                         enable_debug_output: true,
                         config,
-                        stereo_patch_tracker: StereoPatchTracker::<6>::new(
+                        patch_tracker: TrackerType::PatchTracker(PatchTracker::<6>::new(
                             grid_size,
                             optical_flow_max_iterations,
                             optical_flow_convergence_threshold,
-                        ),
+                        )),
                         sliding_window: SlidingWindow::new(keyframe_window_size),
                         viewer,
                         left_cam: left_cam,
@@ -270,7 +275,16 @@ impl<'a> Estimator<'a> {
 
         // Patch tracking
         let tracking_start = Instant::now();
-        self.stereo_patch_tracker.process_frame(&left_img, right_img.as_ref(), &mut current_frame);
+        // self.patch_tracker.process_frame(&left_img, right_img.as_ref(), &mut current_frame);
+        match self.patch_tracker {
+            TrackerType::PatchTracker(ref mut tracker) => {
+                tracker.process_frame(&left_img, &mut current_frame);
+            }
+            TrackerType::StereoPatchTracker(ref mut tracker) => {
+                tracker.process_frame(&left_img, right_img.as_ref(), &mut current_frame);
+            }
+        }
+
         patch_tracking_time_ms = tracking_start.elapsed().as_secs_f64() * 1000.0;
         self.view_patch_tracking_results(&current_frame, &left_img, right_img.as_ref(), img_w, img_h);
 
@@ -357,8 +371,11 @@ impl<'a> Estimator<'a> {
             // Collect pixel coordinates into temporary vectors so we can pass slices.
             let left_points: Vec<(usize, [f32; 2])> =
                 frame.left_features().iter().map(|f| (f.feature_id, f.pixel_coord)).collect();
-            let right_points: Vec<(usize, [f32; 2])> =
-                frame.right_features().iter().flatten().map(|f| (f.feature_id, f.pixel_coord)).collect();
+            let right_points: Vec<(usize, [f32; 2])> = if right_img.is_some() {
+                frame.right_features().iter().flatten().map(|f| (f.feature_id, f.pixel_coord)).collect()
+            } else {
+                Vec::new()
+            };
 
             v.log_image_with_features_colored(
                 left_img.as_raw(),
