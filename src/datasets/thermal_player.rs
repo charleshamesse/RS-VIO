@@ -10,11 +10,11 @@ use crate::estimator::Estimator;
 use crate::datasets::{config::Config, ImageData, ImuData, FrameContext, PlayerConfig, PlayerResult};
 
 
-pub struct ThermalPlayer;
+pub struct M2DGRPlayer;
 
-impl ThermalPlayer {
+impl M2DGRPlayer {
     pub fn new() -> Self {
-        ThermalPlayer
+        M2DGRPlayer
     }
 
     pub fn run(&self, config: PlayerConfig) -> PlayerResult {
@@ -41,7 +41,7 @@ impl ThermalPlayer {
         // Initialize viewer
         let mut viewer: Option<Box<dyn Viewer>> = match create_viewer() {
             Ok(v) => {
-                log::info!("[ThermalPlayer] Viewer initialized successfully");
+                log::info!("[M2DGRPlayer] Viewer initialized successfully");
                 Some(v)
             }
             Err(e) => {
@@ -191,19 +191,16 @@ impl ThermalPlayer {
                 continue;
             }
 
-            let parts: Vec<&str> = line.split(',').collect();
-            if !parts.is_empty() {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() >= 2 {
                 let timestamp_str = parts[0].trim();
+                let filename = parts[1].trim().to_string();
 
-                if let Ok(timestamp) = timestamp_str.parse::<i64>() {
-                    // Use provided filename if available, otherwise use timestamp as filename
-                    let filename = if parts.len() >= 2 {
-                        parts[1].trim().to_string()
-                    } else {
-                        // Use timestamp as filename (will be checked for existence during loading)
-                        format!("{}", timestamp)
-                    };
+                let timestamp_str_fixed = timestamp_str.replace(".", "");
 
+                let temp = timestamp_str_fixed.parse::<i64>();
+
+                if let Ok(timestamp) = timestamp_str_fixed.parse::<i64>() {
                     image_data.push(ImageData {
                         timestamp,
                         filename,
@@ -329,7 +326,7 @@ impl ThermalPlayer {
         let imu_slice = imu_data.as_ref().map(|v| v.as_slice());
         estimator.process_frame(
             &thermal_image,
-            &[], // No right image for monocular thermal
+            None, // No right image for monocular thermal
             image_data[context.current_idx].timestamp,
             imu_slice,
         )?;

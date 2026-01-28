@@ -7,7 +7,7 @@ pub struct State {
     pub T_W_B: Matrix4x4,
 
     pub T_B_Cl: Matrix4x4,
-    pub T_B_Cr: Matrix4x4,
+    pub T_B_Cr: Option<Matrix4x4>,
 
     /// Body-frame linear velocity in world coordinates.
     pub velocity: [f32; 3],
@@ -21,7 +21,7 @@ pub struct State {
 
 impl State {
 
-    pub fn new(T_B_Cl: Matrix4x4, T_B_Cr: Matrix4x4) -> Self {
+    pub fn new(T_B_Cl: Matrix4x4, T_B_Cr: Option<Matrix4x4>) -> Self {
         Self {
             T_W_B: Matrix4x4::identity(),
             T_B_Cl: T_B_Cl,
@@ -37,7 +37,7 @@ impl State {
         Self {
             T_W_B: Matrix4x4::identity(),
             T_B_Cl: Matrix4x4::identity(),
-            T_B_Cr: Matrix4x4::identity(),
+            T_B_Cr: Some(Matrix4x4::identity()),
             velocity: [0.0, 0.0, 0.0],
             accel_bias: [0.0, 0.0, 0.0],
             gyro_bias: [0.0, 0.0, 0.0],

@@ -21,17 +21,17 @@ pub struct CameraConfig {
     pub left_intrinsics: Vec<f64>,
     #[serde(rename = "left_distortion")]
     pub left_distortion: Vec<f64>,
-    #[serde(rename = "right_intrinsics")]
+    #[serde(rename = "right_intrinsics", default)]
     pub right_intrinsics: Vec<f64>,
-    #[serde(rename = "right_distortion")]
+    #[serde(rename = "right_distortion", default)]
     pub right_distortion: Vec<f64>,
     #[serde(rename = "left_model")]
     pub left_model: Option<String>,
-    #[serde(rename = "right_model")]
+    #[serde(rename = "right_model", default)]
     pub right_model: Option<String>,
-    #[serde(rename = "T_B_Cl")]
+    #[serde(rename = "T_B_Cl", default)]
     pub T_B_Cl: Vec<f64>,
-    #[serde(rename = "T_B_Cr")]
+    #[serde(rename = "T_B_Cr", default)]
     pub T_B_Cr: Vec<f64>,
 }
 

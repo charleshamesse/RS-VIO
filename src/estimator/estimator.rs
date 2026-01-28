@@ -32,11 +32,11 @@ pub struct Estimator<'a> {
     /// Left camera model with intrinsics and distortion.
     left_cam: CameraModelType,
     /// Right camera model with intrinsics and distortion.
-    right_cam: CameraModelType,
+    right_cam: Option<CameraModelType>,
     // Transformation from body to left camera
     T_B_Cl: Matrix4x4,
     // Transformation from body to right camera
-    T_B_Cr: Matrix4x4,
+    T_B_Cr: Option<Matrix4x4>,
     // Full trajectory of keyframes
     trajectory: Vec<Matrix4x4>,
 }
@@ -70,8 +70,17 @@ impl<'a> Estimator<'a> {
         };
 
         // Compute the transformation from left to right (T_C1_C0) as in compute_stereo.
-        let T_B_Cl = na::Matrix4::from_row_slice(&config.camera.T_B_Cl);
-        let T_B_Cr = na::Matrix4::from_row_slice(&config.camera.T_B_Cr);
+        let T_B_Cl = if !config.camera.T_B_Cl.is_empty() {
+            na::Matrix4::from_row_slice(&config.camera.T_B_Cl)
+        } else {
+            na::Matrix4::identity()
+        };
+
+        let T_B_Cr = if !config.camera.T_B_Cr.is_empty() {
+            Some(na::Matrix4::from_row_slice(&config.camera.T_B_Cr))
+        } else {
+            None
+        };
         let keyframe_window_size = config.keyframe_management.keyframe_window_size as usize;
         let grid_size = config.feature_detection.grid_cols;
         let optical_flow_max_iterations = config.feature_detection.optical_flow_max_iterations;
@@ -90,7 +99,7 @@ impl<'a> Estimator<'a> {
             sliding_window: SlidingWindow::new(keyframe_window_size),
             viewer,
             left_cam,
-            right_cam,
+            right_cam: Some(right_cam),
             T_B_Cl: T_B_Cl,
             T_B_Cr: T_B_Cr,
             trajectory: Vec::new()
@@ -101,7 +110,7 @@ impl<'a> Estimator<'a> {
     pub fn process_frame(
         &mut self,
         left_image: &[u8],
-        right_image: &[u8],
+        right_image: Option<&[u8]>,
         timestamp_ns: i64,
         imu_data: Option<&[ImuData]>,
     ) -> Result<()> {
@@ -140,17 +149,25 @@ impl<'a> Estimator<'a> {
                 return Ok(());
             }
         };
-        let right_img = match GrayImage::from_raw(img_w, img_h, right_image.to_vec()) {
-            Some(img) => img,
-            None => {
-                log::error!(
-                    "[Estimator] Failed to construct GrayImage for right camera ({}x{}, len={})",
-                    img_w,
-                    img_h,
-                    right_image.len()
-                );
-                return Ok(());
+
+        let right_img = if let Some(raw_data) = right_image {
+            // 1. Input exists: Try to convert it
+            match GrayImage::from_raw(img_w, img_h, raw_data.to_vec()) {
+                Some(img) => Some(img), // Conversion success
+                None => {
+                    // Conversion failed (size mismatch) -> Exit function
+                    log::error!(
+                        "[Estimator] Failed to construct GrayImage for right camera ({}x{}, len={})",
+                        img_w,
+                        img_h,
+                        raw_data.len()
+                    );
+                    return Ok(());
+                }
             }
+        } else {
+            // 2. Input is None (Monocular mode): Result is None
+            None
         };
 
         /*
@@ -162,21 +179,27 @@ impl<'a> Estimator<'a> {
         let model1 = GenericModel::EUCM(*eucm);
         let p = model1.estimate_new_camera_matrix_for_undistort(0.0, Some((1024, 1024)));
         let (xmap, ymap) = model1.init_undistort_map(&p, (1024, 1024), None);
-        let img_l8 = DynamicImage::ImageLuma8(right_img.clone());
+        let img_l8 = DynamicImage::ImageLuma8(right_img.clone().unwrap());
         let remaped = camera_intrinsic_model::remap(&img_l8, &xmap, &ymap);
         remaped.save("remaped0.png").unwrap();
         */
         
 
         // Create frame (images are not stored, only features will be added)
-        let mut current_frame = Frame::from_stereo_images(
+        let mut current_frame = if let Some(right_cam) = &self.right_cam { Frame::from_stereo_images(
             timestamp_ns,
             self.frame_id_counter as i32,
             self.left_cam.clone(),
-            self.right_cam.clone(),
+            Some(right_cam.clone()),
             self.T_B_Cl,
             self.T_B_Cr,
-        );
+        ) } else { Frame::from_monocular_image(
+            timestamp_ns,
+            self.frame_id_counter as i32,
+            self.left_cam.clone(),
+            self.T_B_Cl,
+            self.T_B_Cr,
+        ) };
 
         // Attach IMU measurements if available.
         if let Some(imu) = imu_data {
@@ -187,9 +210,9 @@ impl<'a> Estimator<'a> {
 
         // Patch tracking
         let tracking_start = Instant::now();
-        self.stereo_patch_tracker.process_frame(&left_img, &right_img, &mut current_frame);
+        self.stereo_patch_tracker.process_frame(&left_img, right_img.as_ref(), &mut current_frame);
         patch_tracking_time_ms = tracking_start.elapsed().as_secs_f64() * 1000.0;
-        self.view_patch_tracking_results(&current_frame, &left_img, &right_img, img_w, img_h);
+        self.view_patch_tracking_results(&current_frame, &left_img, right_img.as_ref(), img_w, img_h);
 
         // Motion tracking - only if the sliding window is full (has initialized keyframes)
         if self.sliding_window.is_full() { // DEBUG
@@ -269,13 +292,13 @@ impl<'a> Estimator<'a> {
     }
 
     /// Visualize tracking results: stereo images with tracked features.
-    fn view_patch_tracking_results(&mut self, frame: &Frame, left_img: &GrayImage, right_img: &GrayImage, width: u32, height: u32) {
+    fn view_patch_tracking_results(&mut self, frame: &Frame, left_img: &GrayImage, right_img: Option<&GrayImage>, width: u32, height: u32) {
         if let Some(v) = &mut self.viewer {
             // Collect pixel coordinates into temporary vectors so we can pass slices.
             let left_points: Vec<(usize, [f32; 2])> =
                 frame.left_features().iter().map(|f| (f.feature_id, f.pixel_coord)).collect();
             let right_points: Vec<(usize, [f32; 2])> =
-                frame.right_features().iter().map(|f| (f.feature_id, f.pixel_coord)).collect();
+                frame.right_features().iter().flatten().map(|f| (f.feature_id, f.pixel_coord)).collect();
 
             v.log_image_with_features_colored(
                 left_img.as_raw(),
@@ -284,13 +307,15 @@ impl<'a> Estimator<'a> {
                 &left_points,
                 "stereo/left",
             );
-            v.log_image_with_features_colored(
-                right_img.as_raw(),
-                width,
-                height,
-                &right_points,
-                "stereo/right",
-            );
+            if let Some(right_img) = right_img {
+                v.log_image_with_features_colored(
+                    right_img.as_raw(),
+                    width,
+                    height,
+                    &right_points,
+                    "stereo/right",
+                );
+            }
         }
     }
 
@@ -346,7 +371,7 @@ impl<'a> Estimator<'a> {
                 if pose_id == system_poses.len() - 1 {
                     let right_cam_path = format!("{}_right", pose_path);
                     let right_focal_length = self.config.camera.right_intrinsics[0] as f32;
-                    let T_W_Cr = T_W_B * self.T_B_Cr;
+                    let T_W_Cr = T_W_B * self.T_B_Cr.unwrap_or(Matrix4x4::identity());
                     v.log_pose(T_W_Cr, right_cam_path.as_str());
                     v.log_camera_frustum(right_focal_length, width, height, right_cam_path.as_str(), size);
                 }

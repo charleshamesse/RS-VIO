@@ -3,7 +3,7 @@ use env_logger::{Builder, Env};
 use log::{error, info, LevelFilter};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
-use rs_vio::{PlayerConfig, ThermalPlayer};
+use rs_vio::{PlayerConfig, M2DGRPlayer};
 use std::process;
 
 fn main() {
@@ -46,8 +46,8 @@ fn main() {
         step_mode: false,
     };
 
-    // Create and run thermal player
-    let player = ThermalPlayer::new();
+    // Create and run M2DGR player
+    let player = M2DGRPlayer::new();
     let result = player.run(player_config);
 
     if result.success {
@@ -60,14 +60,14 @@ fn main() {
 }
 
 #[derive(Parser, Debug)]
-#[command(name = "thermal_vio")]
-#[command(about = "Thermal VIO/VO Dataset Player")]
+#[command(name = "m2dgr_vio")]
+#[command(about = "M2DGR VIO/VO Dataset Player")]
 struct Args {
     /// Path to configuration file (YAML)
-    #[arg(help = "Path to configuration file (e.g., config/thermal.yaml)")]
+    #[arg(help = "Path to configuration file (e.g., config/m2dgr.yaml)")]
     config_file: String,
 
-    /// Path to thermal dataset directory
-    #[arg(help = "Path to thermal dataset directory")]
+    /// Path to M2DGR dataset directory
+    #[arg(help = "Path to M2DGR dataset directory")]
     dataset_path: String,
 }

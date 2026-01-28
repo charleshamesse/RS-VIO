@@ -293,7 +293,7 @@ impl TUMVIPlayer {
         let imu_slice = imu_data.as_ref().map(|v| v.as_slice());
         estimator.process_frame(
             &left_image,
-            &right_image,
+            Some(&right_image),
             image_data[context.current_idx].timestamp,
             imu_slice,
         )?;

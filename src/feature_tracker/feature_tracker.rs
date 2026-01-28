@@ -113,10 +113,14 @@ impl<const LEVELS: u32> StereoPatchTracker<LEVELS> {
         }
     }
 
-    pub fn process_frame(&mut self, greyscale_image0: &GrayImage, greyscale_image1: &GrayImage, frame: &mut crate::estimator::Frame) {
+    pub fn process_frame(&mut self, greyscale_image0: &GrayImage, greyscale_image1: Option<&GrayImage>, frame: &mut crate::estimator::Frame) {
         // build current image pyramid
         let current_image_pyramid0: Vec<GrayImage> = build_image_pyramid(greyscale_image0, LEVELS);
-        let current_image_pyramid1: Vec<GrayImage> = build_image_pyramid(greyscale_image1, LEVELS);
+        let current_image_pyramid1: Vec<GrayImage> = if let Some(img1) = greyscale_image1 {
+            build_image_pyramid(img1, LEVELS)
+        } else {
+            vec![]
+        };
 
         // not initialized
         if !self.previous_image_pyramid0.is_empty() {

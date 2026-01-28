@@ -177,8 +177,11 @@ impl SlidingWindow {
         let mut landmark_observation_count_right: HashMap<String, usize> = HashMap::new();
 
         // Fetch transforms between cameras and body
-        let T_Cl_B = self.keyframes.front().unwrap().state.T_B_Cl.try_inverse().expect("T_B_Cl should be invertible");
-        let T_Cr_B = self.keyframes.front().unwrap().state.T_B_Cr.try_inverse().expect("T_B_Cr should be invertible");
+        let T_Cl_B = self.keyframes.front().unwrap().
+            state.T_B_Cl.try_inverse().expect("T_B_Cl should be invertible");
+        let T_Cr_B = self.keyframes.front().unwrap()
+            .state.T_B_Cr
+            .map(|t| t.try_inverse().expect("T_B_Cr should be invertible"));
 
         // Count observations for each landmark across all frames, separately for left and right cameras
         for frame in self.keyframes.iter() {
@@ -197,7 +200,7 @@ impl SlidingWindow {
             }
             
             // Count right camera observations
-            for feat in frame.right_features.iter() {
+            for feat in frame.right_features.iter().flatten() {
                 let feature_id = feat.feature_id;
                 
                 // Get or create landmark variable name
@@ -211,7 +214,7 @@ impl SlidingWindow {
             }
         }
 
-        // Add factors
+        // Add factorsfeature_id
         for (id_frame, frame) in self.keyframes.iter().enumerate() {
             // Add KF poses
             let kf_var = format!("KF_{}", id_frame);
@@ -226,10 +229,15 @@ impl SlidingWindow {
             initial_values.insert(kf_var.clone(), (ManifoldType::SE3, se3_data.cast::<f64>()));
             
             // Process features from both cameras
-            let camera_features = [
+            let mut camera_features = vec![
                 (&frame.left_features, T_Cl_B),
-                (&frame.right_features, T_Cr_B),
             ];
+
+            if let Some(T_Cr_B) = T_Cr_B {
+                if let Some(ref right_features) = frame.right_features {
+                    camera_features.push((right_features, T_Cr_B));
+                }
+            }
             
             for (features, T_C_B) in camera_features.iter() {
                 for feat in features.iter() {
@@ -517,11 +525,23 @@ impl SlidingWindow {
         // Add factors: for both the left and right cameras, each point that was already in the map is used to optimize the new frame
         // Fetch transforms between cameras and body
         let T_Cl_B = self.keyframes.front().unwrap().state.T_B_Cl.try_inverse().expect("T_B_Cl should be invertible");
-        let T_Cr_B = self.keyframes.front().unwrap().state.T_B_Cr.try_inverse().expect("T_B_Cr should be invertible");
-        let camera_features = [
+
+        let T_Cr_B = self.keyframes.front().unwrap()
+            .state.T_B_Cr
+            .map(|t| t.try_inverse().expect("T_B_Cr should be invertible"));
+        // let T_Cr_B = self.keyframes.front().unwrap().state.T_B_Cr.try_inverse().expect("T_B_Cr should be invertible");
+
+        let mut camera_features = vec![
             (&frame.left_features, T_Cl_B),
-            (&frame.right_features, T_Cr_B),
         ];
+        
+        if let Some(T_Cr_B) = T_Cr_B {
+            if let Some(ref right_features) = frame.right_features {
+                camera_features.push((right_features, T_Cr_B));
+            }
+        }
+
+
         for (features, T_C_B) in camera_features.iter() {
             for feat in features.iter() {
                 let feature_id = feat.feature_id;

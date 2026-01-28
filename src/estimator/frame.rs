@@ -25,7 +25,7 @@ pub struct Frame {
 
     /// Left and right camera models (supports OpenCVModel5 and EUCM).
     pub left_cam: CameraModelType,
-    pub right_cam: CameraModelType,
+    pub right_cam: Option<CameraModelType>,
 
     /// Per-frame state (T_w_b, velocity, IMU biases, etc).
     pub state: State,
@@ -43,7 +43,7 @@ pub struct Frame {
     pub left_features: Vec<Feature>,
 
     /// Per-frame 2D features (right image).
-    pub right_features: Vec<Feature>,
+    pub right_features: Option<Vec<Feature>>,
 }
 
 impl Frame {
@@ -60,17 +60,17 @@ impl Frame {
                 0,
                 0,
             )),
-            right_cam: CameraModelType::OpenCV5(OpenCVModel5::new(
+            right_cam: Some(CameraModelType::OpenCV5(OpenCVModel5::new(
                 &nalgebra034::DVector::from_vec(vec![500.0, 500.0, 320.0, 240.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
                 0,
                 0,
-            )),
+            ))),
             state: State::identity(),
             imu_from_last_frame: Vec::new(),
             imu_since_last_keyframe: Vec::new(),
             is_keyframe: false,
             left_features: Vec::new(),
-            right_features: Vec::new(),
+            right_features: Some(Vec::new()),
         }
     }
 
@@ -79,9 +79,9 @@ impl Frame {
         timestamp_ns: i64,
         frame_id: i32,
         left_cam: CameraModelType,
-        right_cam: CameraModelType,
+        right_cam: Option<CameraModelType>,
         T_B_Cl: Matrix4x4,
-        T_B_Cr: Matrix4x4,
+        T_B_Cr: Option<Matrix4x4>,
     ) -> Self {
         Self {
             timestamp_ns,
@@ -94,7 +94,30 @@ impl Frame {
             imu_since_last_keyframe: Vec::new(),
             is_keyframe: true,
             left_features: Vec::new(),
-            right_features: Vec::new(),
+            right_features: Some(Vec::new()),
+        }
+    }
+
+    pub fn from_monocular_image(
+        timestamp_ns: i64,
+        frame_id: i32,
+        left_cam: CameraModelType,
+        // right_cam: Option<CameraModelType>,
+        T_B_Cl: Matrix4x4,
+        T_B_Cr: Option<Matrix4x4>,
+    ) -> Self {
+        Self {
+            timestamp_ns,
+            frame_id,
+            frame_type: FrameType::Stereo,
+            left_cam,
+            right_cam: None,
+            state: State::new(T_B_Cl, T_B_Cr),
+            imu_from_last_frame: Vec::new(),
+            imu_since_last_keyframe: Vec::new(),
+            is_keyframe: true,
+            left_features: Vec::new(),
+            right_features: None,
         }
     }
 
@@ -121,16 +144,21 @@ impl Frame {
     }
 
     /// Immutable access to right-image features.
-    pub fn right_features(&self) -> &Vec<Feature> {
+    pub fn right_features(&self) -> &Option<Vec<Feature>> {
         &self.right_features
     }
 
     /// Append a new feature to the right image.
     pub fn add_right_feature(&mut self, mut feature: Feature) {
         // Use nalgebra034::Vector2 since OpenCVModel5 uses nalgebra 0.34.1
-        let undist_coord = self.right_cam.as_camera_model().unproject_one(&nalgebra034::Vector2::new(feature.pixel_coord[0] as f64, feature.pixel_coord[1] as f64));
+        let Some(right_cam) = &self.right_cam else {
+            panic!("Right camera model is not set");
+        };
+
+        let undist_coord = right_cam
+            .as_camera_model().unproject_one(&nalgebra034::Vector2::new(feature.pixel_coord[0] as f64, feature.pixel_coord[1] as f64));
         feature.undistorted_coord = [undist_coord[0] as f32, undist_coord[1] as f32];
-        self.right_features.push(feature);
+        self.right_features.as_mut().unwrap().push(feature);
     }
 }
 
