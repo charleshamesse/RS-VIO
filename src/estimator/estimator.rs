@@ -288,62 +288,111 @@ impl<'a> Estimator<'a> {
         patch_tracking_time_ms = tracking_start.elapsed().as_secs_f64() * 1000.0;
         self.view_patch_tracking_results(&current_frame, &left_img, right_img.as_ref(), img_w, img_h);
 
-        // Motion tracking - only if the sliding window is full (has initialized keyframes)
-        if self.sliding_window.is_full() { // DEBUG
-            let motion_tracking_start = Instant::now();
-            let motion_tracking_result = self.sliding_window.track_motion(&current_frame);
-            match motion_tracking_result {
-                Ok(Some(T_W_B)) => {
-                    // Apply the optimized pose to the current frame
-                    current_frame.state.T_W_B = T_W_B;
-                    
-                    // Check if translation and rotation since last keyframe is large enough to trigger a keyframe
-                    let T_W_B_last_kf = self.sliding_window.get_keyframe_poses().last().unwrap().clone();
-                    let T_rel = T_W_B * T_W_B_last_kf.try_inverse().unwrap();
-                    let t_rel = T_rel.fixed_view::<3, 1>(0, 3).into_owned();
-                    let R_rel = T_rel.fixed_view::<3, 3>(0, 0).into_owned();
-                    let e_rel = Vector3::from([
-                        UnitQuaternion::from_matrix(&R_rel).euler_angles().0,
-                        UnitQuaternion::from_matrix(&R_rel).euler_angles().1,
-                        UnitQuaternion::from_matrix(&R_rel).euler_angles().2]
-                    );
-                    log::debug!("[Estimator] Translation since last keyframe: {:.2?}, Euler angles since last keyframe: {:.2?}", t_rel, e_rel);
+        // #### MONO VIO ESTIMATION PIPELINE ####
+        // (Not implemented yet)
+        let use_mono = right_img.is_none();
+        if use_mono {
+            if self.sliding_window.len() >= 1 {
+                let motion_tracking_start = Instant::now();
+                let parallax = self.sliding_window.compute_parallax(&current_frame)?;
 
-                    // Check if translation and rotation since last keyframe is large enough to trigger a keyframe
-                    let translation_threshold = self.config.keyframe_management.translation_threshold;
-                    let rotation_threshold = self.config.keyframe_management.rotation_threshold;
+                if parallax > 1.0 {
+                    current_frame.is_keyframe = true;
+                    log::debug!("[Estimator] Monocular parallax {:.2} > 1.0, marking frame as keyframe", parallax);
+                } else {
+                    current_frame.is_keyframe = false;
+                    log::debug!("[Estimator] Monocular parallax {:.2} <= 1.0, not a keyframe", parallax);
+                }
 
-                    if t_rel.norm() > translation_threshold || e_rel.norm() > rotation_threshold {
-                        log::debug!("[Estimator] Translation and rotation since last keyframe are large enough to trigger a keyframe");
-                        current_frame.is_keyframe = true;
-                    }
-                    else {
-                        current_frame.is_keyframe = false;
-                    }
-                    self.view_motion_tracking_results(&T_W_B);
-                }
-                Ok(None) => {
-                    log::warn!("[Estimator] Motion tracking failed (optimization did not converge)");
-                }
-                Err(e) => {
-                    log::error!("[Estimator] Motion tracking error: {:?}", e);
-                }
+                // let motion_tracking_result = self.sliding_window.track_motion(&current_frame);
+                // match motion_tracking_result {
+                //     Ok(Some(T_W_B)) => {
+                //         // Apply the optimized pose to the current frame
+                //         current_frame.state.T_W_B = T_W_B;
+                //         self.view_motion_tracking_results(&T_W_B);
+                //     }
+                //     Ok(None) => {
+                //         log::warn!("[Estimator] Monocular motion tracking failed (optimization did not converge)");
+                //     }
+                //     Err(e) => {
+                //         log::error!("[Estimator] Monocular motion tracking error: {:?}", e);
+                //     }
+                // }
+                // motion_tracking_time_ms = motion_tracking_start.elapsed().as_secs_f64() * 1000.0;
+            } else {
+                log::debug!("[Estimator] Sliding window is not full, skipping monocular motion tracking");
             }
-            motion_tracking_time_ms = motion_tracking_start.elapsed().as_secs_f64() * 1000.0;
-        } else {
-            log::debug!("[Estimator] Sliding window is not full, skipping motion tracking");
+
+
+            if current_frame.is_keyframe {
+                let optimization_start = Instant::now();
+                self.sliding_window.add_frame(current_frame);
+                self.sliding_window.optimize(); // TODO handle error
+                optimization_time_ms = optimization_start.elapsed().as_secs_f64() * 1000.0;
+                self.view_optimization_results();
+            }
         }
 
-        // View map points and keyframe poses
-        // Bundle adjustment
-        if current_frame.is_keyframe {
-            let optimization_start = Instant::now();
-            self.sliding_window.add_frame(current_frame);
-            self.sliding_window.optimize(); // TODO handle error
-            optimization_time_ms = optimization_start.elapsed().as_secs_f64() * 1000.0;
-            self.view_optimization_results();
+        // #### STEREO VIO ESTIMATION PIPELINE ####
+        // Motion tracking - only if the sliding window is full (has initialized keyframes)
+        else {
+            if self.sliding_window.is_full() { // DEBUG
+                let motion_tracking_start = Instant::now();
+                let motion_tracking_result = self.sliding_window.track_motion(&current_frame);
+                match motion_tracking_result {
+                    Ok(Some(T_W_B)) => {
+                        // Apply the optimized pose to the current frame
+                        current_frame.state.T_W_B = T_W_B;
+                        
+                        // Check if translation and rotation since last keyframe is large enough to trigger a keyframe
+                        let T_W_B_last_kf = self.sliding_window.get_keyframe_poses().last().unwrap().clone();
+                        let T_rel = T_W_B * T_W_B_last_kf.try_inverse().unwrap();
+                        let t_rel = T_rel.fixed_view::<3, 1>(0, 3).into_owned();
+                        let R_rel = T_rel.fixed_view::<3, 3>(0, 0).into_owned();
+                        let e_rel = Vector3::from([
+                            UnitQuaternion::from_matrix(&R_rel).euler_angles().0,
+                            UnitQuaternion::from_matrix(&R_rel).euler_angles().1,
+                            UnitQuaternion::from_matrix(&R_rel).euler_angles().2]
+                        );
+                        log::debug!("[Estimator] Translation since last keyframe: {:.2?}, Euler angles since last keyframe: {:.2?}", t_rel, e_rel);
+
+                        // Check if translation and rotation since last keyframe is large enough to trigger a keyframe
+                        let translation_threshold = self.config.keyframe_management.translation_threshold;
+                        let rotation_threshold = self.config.keyframe_management.rotation_threshold;
+
+                        if t_rel.norm() > translation_threshold || e_rel.norm() > rotation_threshold {
+                            log::debug!("[Estimator] Translation and rotation since last keyframe are large enough to trigger a keyframe");
+                            current_frame.is_keyframe = true;
+                        }
+                        else {
+                            current_frame.is_keyframe = false;
+                        }
+                        self.view_motion_tracking_results(&T_W_B);
+                    }
+                    Ok(None) => {
+                        log::warn!("[Estimator] Motion tracking failed (optimization did not converge)");
+                    }
+                    Err(e) => {
+                        log::error!("[Estimator] Motion tracking error: {:?}", e);
+                    }
+                }
+                motion_tracking_time_ms = motion_tracking_start.elapsed().as_secs_f64() * 1000.0;
+            } else {
+                log::debug!("[Estimator] Sliding window is not full, skipping motion tracking");
+            }
+
+            // View map points and keyframe poses
+            // Bundle adjustment
+            if current_frame.is_keyframe {
+                let optimization_start = Instant::now();
+                self.sliding_window.add_frame(current_frame);
+                self.sliding_window.optimize(); // TODO handle error
+                optimization_time_ms = optimization_start.elapsed().as_secs_f64() * 1000.0;
+                self.view_optimization_results();
+            }
         }
-        
+        // ######## END OF STEREO VIO ESTIMATION PIPELINE ########
+
         // Final timing summary
         let total_duration_ms = total_start_time.elapsed().as_secs_f64() * 1000.0;
         log::debug!(

@@ -26,8 +26,9 @@ pub struct SlidingWindow {
     keyframes: VecDeque<Frame>,
 
     /// Map points stored by feature ID: HashMap<feature_id, [x, y, z]>
-    pub map_points: HashMap<usize, [f32; 3]>
+    pub map_points: HashMap<usize, [f32; 3]>,
 
+    use_monocular: bool,
 }
 
 impl SlidingWindow {
@@ -41,6 +42,7 @@ impl SlidingWindow {
             max_frames,
             keyframes: VecDeque::with_capacity(max_frames),
             map_points: HashMap::new(),
+            use_monocular: false,
         }
     }
 
@@ -67,6 +69,10 @@ impl SlidingWindow {
                 frame.frame_id
             );
             return false;
+        }
+        // Check if frame is monocular
+        if frame.right_cam.is_none() {
+            self.use_monocular = true;
         }
 
         // Remove oldest frame if window is full (FIFO - first in, first out)
@@ -123,6 +129,14 @@ impl SlidingWindow {
         log::debug!("[SlidingWindow] Cleared all keyframes");
     }
 
+    pub fn enough_keyframes_for_optimization(&self) -> Result<bool, std::io::Error> {
+        if self.keyframes.len() >= 2 {
+            Ok(true)
+        } else {
+            Err(std::io::Error::new(std::io::ErrorKind::Other, "Not enough keyframes"))
+        }
+    }
+
     fn build_solver_config(&self) -> LevenbergMarquardtConfig {
         LevenbergMarquardtConfig::new()
             .with_linear_solver_type(LinearSolverType::SparseSchurComplement)
@@ -157,8 +171,13 @@ impl SlidingWindow {
     }
 
     pub fn optimize(&mut self) -> Result<bool, std::io::Error> {
-        self.check_sliding_window_size_for_optimization()?;
-
+        if self.use_monocular {
+            self.enough_keyframes_for_optimization()?;
+        }
+        else {
+            self.check_sliding_window_size_for_optimization()?;
+        }
+        
         // Save current state before optimization for potential rollback
         let saved_keyframe_poses: Vec<Matrix4x4> = self.keyframes.iter()
             .map(|f| f.state.T_W_B)
@@ -603,6 +622,46 @@ impl SlidingWindow {
         } else {
             log::warn!("[SlidingWindow] Motion tracking failed (status: {:?})", opt_result.status);
             Ok(None)
+        }
+    }
+
+    pub fn compute_parallax(&self, current_frame: &Frame) -> Result<f32, std::io::Error> {
+        if self.keyframes.len() == 0 {
+            log::warn!(
+                "[SlidingWindow] Cannot estimate parallax: need at least one keyframe, have {}",
+                self.keyframes.len()
+            );
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, "No keyframes in sliding window"));
+        }
+
+        let first_frame = &self.keyframes[self.keyframes.len() - 1];
+
+        let mut total_parallax = 0.0;
+        let mut count = 0;
+
+        for feat_first in first_frame.left_features.iter() {
+            for feat_last in current_frame.left_features.iter() {
+                if feat_first.feature_id == feat_last.feature_id {
+                    let dx = feat_last.undistorted_coord[0] - feat_first.undistorted_coord[0];
+                    let dy = feat_last.undistorted_coord[1] - feat_first.undistorted_coord[1];
+                    let parallax = (dx * dx + dy * dy).sqrt();
+                    total_parallax += parallax;
+                    count += 1;
+                }
+            }
+        }
+
+        let min_features = 20;
+
+        if count > min_features {
+            Ok(total_parallax / count as f32)
+        } else {
+            log::warn!(
+                "[SlidingWindow] Cannot estimate parallax: need at least {} common features, have {}",
+                min_features,
+                count
+            );
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, "No common features between frames"));
         }
     }
 }

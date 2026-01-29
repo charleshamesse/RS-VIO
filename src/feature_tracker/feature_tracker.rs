@@ -312,6 +312,7 @@ fn track_points<const LEVELS: u32>(
 
     transform_maps1
 }
+
 fn track_one_point<const LEVELS: u32>(
     image_pyramid0: &[GrayImage],
     image_pyramid1: &[GrayImage],

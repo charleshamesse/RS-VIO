@@ -106,6 +106,8 @@ impl M2DGRPlayer {
                 }
             };
 
+            log::debug!("[M2DGRPlayer] Processing frame {}/{}", context.current_idx + 1, end_frame_idx);
+
             if should_process_frame {
                 // Process single frame
                 let frame_start = Instant::now();
@@ -136,6 +138,7 @@ impl M2DGRPlayer {
                     let frame_interval_ms = (next_timestamp - current_timestamp) as f64 / 1e6; // nanoseconds to milliseconds
 
                     let sleep_time_ms = (frame_interval_ms - total_time_ms).max(0.0);
+                    log::debug!("[M2DGRPlayer] sleep {}", sleep_time_ms);
                     if sleep_time_ms > 0.0 {
                         thread::sleep(Duration::from_millis(sleep_time_ms as u64));
                     }
@@ -205,7 +208,7 @@ impl M2DGRPlayer {
                 let timestamp_str = parts[0].trim();
                 let filename = parts[1].trim().to_string();
 
-                let timestamp_str_fixed = timestamp_str.replace(".", "");
+                let timestamp_str_fixed = timestamp_str.split('.').nth(1).unwrap_or("0");
 
                 let temp = timestamp_str_fixed.parse::<i64>();
 
@@ -274,7 +277,7 @@ impl M2DGRPlayer {
         // For raw files or fallback, return bytes directly without processing
         let raw_data = std::fs::read(&full_path)
             .with_context(|| format!("Failed to read raw thermal image: {}", full_path.display()))?;
-        
+        print!("");
         Ok(raw_data)
     }
 
