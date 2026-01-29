@@ -296,7 +296,7 @@ impl<'a> Estimator<'a> {
                 let motion_tracking_start = Instant::now();
                 let parallax = self.sliding_window.compute_parallax(&current_frame)?;
 
-                if parallax > 1.0 {
+                if parallax > 0.02 {
                     current_frame.is_keyframe = true;
                     log::debug!("[Estimator] Monocular parallax {:.2} > 1.0, marking frame as keyframe", parallax);
                 } else {
