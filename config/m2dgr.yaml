@@ -40,10 +40,10 @@ keyframe_management:
 # Feature Detection Parameters
 # Controls how corner features are detected using goodFeaturesToTrack
 feature_detection:
-  grid_size: 50
+  grid_size: 30
   max_features_per_grid: 1   # Maximum features allowed per grid cell
   optical_flow_max_iterations: 20
-  optical_flow_convergence_threshold: 0.01
+  optical_flow_convergence_threshold: 0.02
 
 optimization:
   pnp_max_iterations: 10

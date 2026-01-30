@@ -290,13 +290,16 @@ impl<'a> Estimator<'a> {
 
         // #### MONO VIO ESTIMATION PIPELINE ####
         // (Not implemented yet)
-        let use_mono = right_img.is_none();
+        let use_mono = match &self.patch_tracker {
+            TrackerType::PatchTracker(_) => true,
+            TrackerType::StereoPatchTracker(_) => false,
+        };
         if use_mono {
             if self.sliding_window.len() >= 1 {
                 let motion_tracking_start = Instant::now();
                 let parallax = self.sliding_window.compute_parallax(&current_frame)?;
 
-                if parallax > 0.02 {
+                if parallax > 0.5 {
                     current_frame.is_keyframe = true;
                     log::debug!("[Estimator] Monocular parallax {:.2} > 1.0, marking frame as keyframe", parallax);
                 } else {

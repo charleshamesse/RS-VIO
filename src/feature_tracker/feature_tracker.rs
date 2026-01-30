@@ -55,6 +55,7 @@ impl<const LEVELS: u32> PatchTracker<LEVELS> {
     }
 
     pub fn process_frame(&mut self, greyscale_image: &GrayImage, frame: &mut crate::estimator::Frame) {
+        log::debug!("############### Monocular is called #################");
         // build current image pyramid
         let current_image_pyramid: Vec<GrayImage> = build_image_pyramid(greyscale_image, LEVELS);
 

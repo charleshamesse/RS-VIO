@@ -58,6 +58,7 @@ impl EurocPlayer {
                 return result;
             }
         };
+        let use_mono = cfg.camera.monocular;
 
         // Create camera models from config
         let cam = match Self::create_camera_models_from_config(&cfg) {
@@ -112,6 +113,7 @@ impl EurocPlayer {
                     &mut context,
                     &image_data,
                     &config.dataset_path,
+                    use_mono,
                 ) {
                     Ok(time) => time,
                     Err(e) => {
@@ -272,6 +274,7 @@ impl EurocPlayer {
         context: &mut FrameContext,
         image_data: &[ImageData],
         dataset_path: &str,
+        use_mono: bool,
     ) -> Result<f64> {
         let frame_start = Instant::now();
 

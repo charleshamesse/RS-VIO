@@ -651,7 +651,7 @@ impl SlidingWindow {
             }
         }
 
-        let min_features = 0;
+        let min_features = 1;
 
         if count > min_features {
             Ok(total_parallax / count as f32)
