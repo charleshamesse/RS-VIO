@@ -303,7 +303,7 @@ impl<'a> Estimator<'a> {
                     log::debug!("[Estimator] Monocular disparities {:.2} < {}, marking frame as keyframe", disparities, 
                         self.config.keyframe_management.min_disparities_threshold);
 
-                        self.sliding_window.compute_homography(&matched_features, &current_frame)?;
+                        let homography = self.sliding_window.compute_homography(&matched_features, &current_frame)?;
 
                         print!("[Estimator] Matched features for homography: ");
                 } else {
