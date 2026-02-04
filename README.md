@@ -74,6 +74,16 @@ This is my current plan, subject to change over time. Contributions are welcome 
 - [ ] Photo- / feature-metric optimization
 - [ ] Loop closure
 
+### Phase X - Thermal extension
+- [x] M2DGR dataset player
+- [x] Monocular camera support
+- [ ] Monocular initialization
+- [ ] Thermal denoising in LK optimization
+- [ ] Thermal preprocessing
+- [ ] ViVID++ dataset player
+- [ ] Visual-Thermal matching
+
+
 *: This will be used mostly for rigs with bad IMUs or poorly sync'd / poorly calibrated IMUs
 
 **: Currently, the last keyframe is fixed when solving the bundle adjustment problem. Don't expect large-scale accuracy until proper marginalization is implemented.

@@ -36,6 +36,7 @@ keyframe_management:
   keyframe_window_size: 10
   translation_threshold: 0.05  # Minimum translation (meters) since last keyframe to trigger new keyframe
   rotation_threshold: 0.05  # Minimum rotation (radians) since last keyframe to trigger new keyframe
+  min_disparities_threshold: 10.0  # Minimum pixel disparities to consider a frame as keyframe
 
 # Feature Detection Parameters
 # Controls how corner features are detected using goodFeaturesToTrack

@@ -1503,6 +1503,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e4de3bc4ea267985becf712dc6d9eed8b04c953b3fcfb339ebc87acd9804901"
 
 [[package]]
+name = "clahe"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2939dea7113bd92362e89365d26257bf0d00d3dc2ed9abeef37d17afe2f58645"
+dependencies = [
+ "image",
+ "num-traits",
+]
+
+[[package]]
 name = "clang-format"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4200,6 +4210,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3d1354bf6b7235cb4a0576c2619fd4ed18183f689b12b006a0ee7329eeff9a5"
 dependencies = [
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "homography"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8bb075503f821539f9fae58fe699905b2e88d3b5dbd1480ce8d71809876cab2"
+dependencies = [
+ "nalgebra 0.33.2",
+ "num-traits",
 ]
 
 [[package]]
@@ -9254,9 +9274,11 @@ dependencies = [
  "anyhow",
  "apex-solver",
  "camera-intrinsic-model",
+ "clahe",
  "clap",
  "env_logger",
  "faer 0.23.2",
+ "homography",
  "image",
  "imageproc",
  "log",

@@ -4,11 +4,10 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
-use image::{ImageReader};
+use image::{ImageReader, GrayImage, ImageBuffer, Luma};
 use crate::viewers::{Viewer, create_viewer};
 use crate::estimator::Estimator;
 use crate::datasets::{config::Config, ImageData, ImuData, FrameContext, PlayerConfig, PlayerResult};
-
 
 pub struct M2DGRPlayer;
 
@@ -281,6 +280,36 @@ impl M2DGRPlayer {
         Ok(raw_data)
     }
 
+    fn load_and_clahe_thermal(dataset_path: &str, filename: &str) -> Result<Vec<u8>> {
+        let data_dir = Path::new(dataset_path).join("thermal").join("data");
+        
+        let extensions = ["", ".png", ".jpg", ".jpeg", ".PNG", ".JPG", ".JPEG"];
+        let full_path = extensions.iter()
+            .map(|ext| data_dir.join(format!("{}{}", filename, ext)))
+            .find(|p| p.exists())
+            .ok_or_else(|| anyhow::anyhow!("Thermal image not found: {}/thermal/data/{}", dataset_path, filename))?;
+        
+        log::debug!("Loading thermal image: {}", full_path.display());
+        
+        // Load as 16-bit
+        let img = ImageReader::open(&full_path)?.decode()?;
+        let gray16 = img.to_luma16();
+        let (width, height) = gray16.dimensions();
+        
+        // Apply CLAHE: u16 -> u8 with contrast enhancement
+        let output = clahe::clahe_u16_to_u8(
+            32,
+            32,
+            4.0,
+            &gray16
+        ).unwrap();
+        
+        log::debug!("Applied CLAHE to thermal image: {}x{}", width, height);
+        
+        Ok(output.into_raw())
+    }
+
+
     fn load_imu_data(
         _dataset_path: &str,
         _image_data: &[ImageData],
@@ -318,7 +347,8 @@ impl M2DGRPlayer {
         estimator.set_viewer_frame(context.current_idx as i64);
 
         // Load monocular thermal image
-        let thermal_image = Self::load_raw_thermal_image(dataset_path, &image_data[context.current_idx].filename)?;
+        // let thermal_image = Self::load_raw_thermal_image(dataset_path, &image_data[context.current_idx].filename)?;
+        let thermal_image = Self::load_and_clahe_thermal(dataset_path, &image_data[context.current_idx].filename)?;
 
         if thermal_image.is_empty() {
             anyhow::bail!("Skipping frame {} due to empty image", context.current_idx);

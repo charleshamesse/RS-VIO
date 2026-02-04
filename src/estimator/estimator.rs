@@ -12,7 +12,6 @@ use std::time::Instant;
 use crate::estimator::sliding_window::SlidingWindow;
 use crate::datasets::CameraModelType;
 
-
 pub enum TrackerType<const N: u32> {
     PatchTracker(PatchTracker<N>),
     StereoPatchTracker(StereoPatchTracker<N>),
@@ -297,15 +296,34 @@ impl<'a> Estimator<'a> {
         if use_mono {
             if self.sliding_window.len() >= 1 {
                 let motion_tracking_start = Instant::now();
-                let parallax = self.sliding_window.compute_parallax(&current_frame)?;
+                let (disparities, matched_features) = self.sliding_window.compute_pixel_disparities(&current_frame)?;
 
-                if parallax > 0.5 {
+                if disparities > self.config.keyframe_management.min_disparities_threshold {
                     current_frame.is_keyframe = true;
-                    log::debug!("[Estimator] Monocular parallax {:.2} > 1.0, marking frame as keyframe", parallax);
+                    log::debug!("[Estimator] Monocular disparities {:.2} < {}, marking frame as keyframe", disparities, 
+                        self.config.keyframe_management.min_disparities_threshold);
+
+                        self.sliding_window.compute_homography(&matched_features, &current_frame)?;
+
+                        print!("[Estimator] Matched features for homography: ");
                 } else {
                     current_frame.is_keyframe = false;
-                    log::debug!("[Estimator] Monocular parallax {:.2} <= 1.0, not a keyframe", parallax);
+                    log::debug!("[Estimator] Monocular disparities {:.2} >= {}, not a keyframe", disparities, 
+                        self.config.keyframe_management.min_disparities_threshold);
                 }
+
+                if current_frame.is_keyframe {
+                    log::debug!("[Estimator] Monocular frame marked as keyframe due to low disparities");
+                }
+                
+
+                // if parallax > 0.5 {
+                //     current_frame.is_keyframe = true;
+                //     log::debug!("[Estimator] Monocular parallax {:.2} > 1.0, marking frame as keyframe", parallax);
+                // } else {
+                //     current_frame.is_keyframe = false;
+                //     log::debug!("[Estimator] Monocular parallax {:.2} <= 1.0, not a keyframe", parallax);
+                // }
 
                 // let motion_tracking_result = self.sliding_window.track_motion(&current_frame);
                 // match motion_tracking_result {
@@ -321,7 +339,7 @@ impl<'a> Estimator<'a> {
                 //         log::error!("[Estimator] Monocular motion tracking error: {:?}", e);
                 //     }
                 // }
-                // motion_tracking_time_ms = motion_tracking_start.elapsed().as_secs_f64() * 1000.0;
+                motion_tracking_time_ms = motion_tracking_start.elapsed().as_secs_f64() * 1000.0;
             } else {
                 log::debug!("[Estimator] Sliding window is not full, skipping monocular motion tracking");
             }

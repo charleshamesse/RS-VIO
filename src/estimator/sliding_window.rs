@@ -5,6 +5,7 @@ use apex_solver::linalg::{LinearSolverType, SchurPreconditioner, SchurVariant};
 use apex_solver::manifold::ManifoldType;
 use apex_solver::core::problem::{Problem, VariableEnum};
 use apex_solver::core::loss_functions::HuberLoss;
+use rerun::external::re_log_encoding::external::lz4_flex::frame;
 use std::collections::HashMap;
 use nalgebra as na;
 use na::{DVector, UnitQuaternion};
@@ -12,6 +13,7 @@ use crate::optimization::factors::{BundleAdjustmentFactor, PnPFactor};
 use crate::optimization::observer::TerminalObserver;
 use crate::estimator::Frame;
 use crate::types::{Matrix3x3, Matrix4x4, Vector3};
+use crate::common::{Homography};
 
 /// Sliding window of keyframes for bundle adjustment optimization.
 /// 
@@ -170,13 +172,62 @@ impl SlidingWindow {
         return Ok(true);
     }
 
-    pub fn optimize(&mut self) -> Result<bool, std::io::Error> {
+    pub fn initialize_monocular(&mut self) -> Result<bool, std::io::Error> {
         if self.use_monocular {
             self.enough_keyframes_for_optimization()?;
         }
-        else {
-            self.check_sliding_window_size_for_optimization()?;
+        let saved_keyframe_poses: Vec<Matrix4x4> = self.keyframes.iter()
+            .map(|f| f.state.T_W_B)
+            .collect();
+        let saved_map_points = self.map_points.clone();
+
+        let mut problem = Problem::new();
+        let mut solver = LevenbergMarquardt::with_config(self.build_solver_config());
+        let mut initial_values = HashMap::new();
+
+        // Dual geometry initialization logic goes here
+
+
+        // Pose decomposition
+
+
+        // Triangulation
+
+
+        // Robust model selection
+        
+        let opt_result = match solver.optimize(&problem, &initial_values) {
+            Ok(result) => result,
+            Err(e) => {
+                log::error!("[SlidingWindow] Monocular initialization optimizer error: {:?}", e);
+                self.revert_to_saved_state(&saved_keyframe_poses, &saved_map_points);
+                return Ok(false);
+            }
+        };
+        // 
+
+
+        let is_successful = true;
+
+        if is_successful {
+            // Process successful optimization result
+            self.process_optimization_result(&opt_result);
+            log::debug!(
+                "[SlidingWindow] Optimization successful. Initial cost: {:.3}, final cost: {:.3}",
+                opt_result.initial_cost,
+                opt_result.final_cost
+            );
+            Ok(true)
+        } else {
+            // Optimization failed - revert to saved state
+            log::warn!("[SlidingWindow] Optimization failed (status: {:?}) - reverting to previous state", opt_result.status);
+            self.revert_to_saved_state(&saved_keyframe_poses, &saved_map_points);
+            Ok(false)
         }
+    }
+
+    pub fn optimize(&mut self) -> Result<bool, std::io::Error> {
+        self.check_sliding_window_size_for_optimization()?;
         
         // Save current state before optimization for potential rollback
         let saved_keyframe_poses: Vec<Matrix4x4> = self.keyframes.iter()
@@ -625,7 +676,7 @@ impl SlidingWindow {
         }
     }
 
-    pub fn compute_parallax(&self, current_frame: &Frame) -> Result<f32, std::io::Error> {
+    pub fn compute_pixel_disparities(&self, current_frame: &Frame) -> Result<(f32, Vec<(f32, f32, f32, f32)>), std::io::Error> {
         if self.keyframes.len() == 0 {
             log::warn!(
                 "[SlidingWindow] Cannot estimate parallax: need at least one keyframe, have {}",
@@ -634,19 +685,36 @@ impl SlidingWindow {
             return Err(std::io::Error::new(std::io::ErrorKind::Other, "No keyframes in sliding window"));
         }
 
-        let first_frame = &self.keyframes[self.keyframes.len() - 1];
+        let first_frame = &self.keyframes[0];
 
         let mut total_parallax = 0.0;
         let mut count = 0;
 
+        let mut matched_features: Vec<(f32, f32, f32, f32)> = Vec::new();
+
         for feat_first in first_frame.left_features.iter() {
             for feat_last in current_frame.left_features.iter() {
                 if feat_first.feature_id == feat_last.feature_id {
-                    let dx = feat_last.undistorted_coord[0] - feat_first.undistorted_coord[0];
-                    let dy = feat_last.undistorted_coord[1] - feat_first.undistorted_coord[1];
-                    let parallax = (dx * dx + dy * dy).sqrt();
-                    total_parallax += parallax;
+                    let dx = feat_last.pixel_coord[0] - feat_first.pixel_coord[0];
+                    let dy = feat_last.pixel_coord[1] - feat_first.pixel_coord[1];
+                    let disparities = (dx.abs() +  dy.abs()) / 2.0;
+                    total_parallax += disparities;
                     count += 1;
+                    matched_features.push((
+                        feat_first.pixel_coord[0],
+                        feat_first.pixel_coord[1],
+                        feat_last.pixel_coord[0],
+                        feat_last.pixel_coord[1],
+                    ));
+                    log::debug!(
+                        "[SlidingWindow] Matched feature ID {}: first frame ({:.2}, {:.2}), current frame ({:.2}, {:.2}), disparities {:.2}",
+                        feat_first.feature_id,
+                        feat_first.pixel_coord[0],
+                        feat_first.pixel_coord[1],
+                        feat_last.pixel_coord[0],
+                        feat_last.pixel_coord[1],
+                        disparities
+                    );
                 }
             }
         }
@@ -654,7 +722,7 @@ impl SlidingWindow {
         let min_features = 1;
 
         if count > min_features {
-            Ok(total_parallax / count as f32)
+            Ok((total_parallax / count as f32, matched_features))
         } else {
             log::warn!(
                 "[SlidingWindow] Cannot estimate parallax: need at least {} common features, have {}",
@@ -663,6 +731,42 @@ impl SlidingWindow {
             );
             return Err(std::io::Error::new(std::io::ErrorKind::Other, "No common features between frames"));
         }
+    }
+
+    pub fn compute_homography(&self, matched_features: &Vec<(f32, f32, f32, f32)>, frame: &Frame) -> Result<Matrix3x3, std::io::Error> {
+        // Placeholder implementation
+        // In a real implementation, this would compute the essential matrix
+        // based on the relative pose between frame1 and frame2 and the camera intrinsics
+        let _camera_model = frame.left_cam.as_camera_model();
+
+        let _points1: Vec<na::Vector2<f64>> = matched_features.iter()
+            .map(|(x1, y1, _, _)| na::Vector2::new(*x1 as f64, *y1 as f64))
+            .collect();
+        let _points2: Vec<na::Vector2<f64>> = matched_features.iter()
+            .map(|(_, _, x2, y2)| na::Vector2::new(*x2 as f64, *y2 as f64))
+            .collect();
+        
+        let params = _camera_model.camera_params();
+
+        let err_multiplier2 = ((params[0] + params[1]) / 2.0).powi(2);
+
+        let mut homography = Homography::new(
+            2.0,
+            err_multiplier2,
+            _points1,
+            _points2,
+        );
+        homography.compute_se3_from_matches_inliers();
+
+        log::debug!(
+            "[SlidingWindow] Computed homography with {} inliers out of {} matches",
+            homography.inliers.len(),
+            matched_features.len()
+        );
+        let homography_matrix = homography.get_homography();
+
+        // For now, return an identity matrix
+        Ok(homography_matrix)
     }
 }
 

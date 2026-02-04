@@ -20,3 +20,6 @@ rayon = "1.11.0"
 camera-intrinsic-model = "0.7.2"
 apex-solver = { git = "https://github.com/amin-abouee/apex-solver", branch = "main" } # TODO change when official release includes the Schur complement methods
 faer = "0.23.2"
+# homography-estimator = "0.1.0"
+homography = "0.2.0"
+clahe = "0.1"

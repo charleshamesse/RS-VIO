@@ -1,0 +1,51 @@
+%YAML:1.0
+---
+
+# Camera Parameters (EuRoC dataset specific)
+# Image dimensions and processing parameters
+camera:
+  monocular: true              # Use monocular setup (true) or stereo setup (false)
+  image_width: 640            # Image width in pixels (EuRoC standard)
+  image_height: 512           # Image height in pixels (EuRoC standard)  
+  
+  # Left camera (cam0) intrinsics
+  left_intrinsics: [437.38861083256637, 437.29475745770907, 323.5284494924228, 256.36315482047905]  # [fx, fy, cx, cy]
+  left_distortion: [-0.431640703150235, 0.17811649959498482, -0.0014905118708651568, -0.0011389876158246133]  # [k1, k2, p1, p2]
+  left_model: "pinhole-radtan"
+
+  # # Right camera (cam1) intrinsics  
+  # right_intrinsics: [457.587, 456.134, 379.999, 255.238]  # [fx, fy, cx, cy]
+  # right_distortion: [-0.28368365, 0.07451284, -0.00010473, -3.55590700e-05]  # [k1, k2, p1, p2]
+  # right_model: "pinhole-radtan"
+
+  # # Left camera extrinsics (T_BC - camera to body transform)
+  T_B_Cl: [1.0, 0.0, 0.0, 0.0,
+              0.0, 1.0, 0.0, 0.0,
+              0.0, 0.0, 1.0, 0.0,
+              0.0, 0.0, 0.0, 1.0]
+  
+  # # Right camera extrinsics (T_BC - camera to body transform)
+  # T_B_Cr: [0.0125552670891, -0.999755099723, 0.0182237714554, -0.0198435579556,
+  #              0.999598781151, 0.0130119051815, 0.0251588363115, 0.0453689425024,
+  #              -0.0253898008918, 0.0179005838253, 0.999517347078, 0.00786212447038,
+  #              0.0, 0.0, 0.0, 1.0]
+  
+# Keyframe and Windowing Parameters
+# Controls keyframe selection and sliding window management
+keyframe_management:
+  keyframe_window_size: 10
+  translation_threshold: 0.05  # Minimum translation (meters) since last keyframe to trigger new keyframe
+  rotation_threshold: 0.05  # Minimum rotation (radians) since last keyframe to trigger new keyframe
+  min_disparities_threshold: 10.0  # Minimum pixel disparities to consider a frame as keyframe
+
+# Feature Detection Parameters
+# Controls how corner features are detected using goodFeaturesToTrack
+feature_detection:
+  grid_size: 50
+  max_features_per_grid: 1   # Maximum features allowed per grid cell
+  optical_flow_max_iterations: 20
+  optical_flow_convergence_threshold: 0.02
+
+optimization:
+  pnp_max_iterations: 10
+  bundle_adjustment_max_iterations: 20

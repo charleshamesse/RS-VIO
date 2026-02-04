@@ -45,6 +45,8 @@ pub struct KeyframeManagementConfig {
     pub translation_threshold: f64,
     #[serde(rename = "rotation_threshold")]
     pub rotation_threshold: f64,
+    #[serde(rename = "min_disparities_threshold")]
+    pub min_disparities_threshold: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
