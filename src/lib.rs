@@ -10,6 +10,9 @@ pub mod test_macros;
 #[macro_use]
 pub mod type_macros;
 
+#[macro_use]
+pub mod target_macros;
+
 pub mod datasets;
 pub mod estimator;
 pub mod evaluation;
