@@ -286,6 +286,37 @@ macro_rules! try_with_context {
     };
 }
 
+/// Macro for parsing with descriptive error messages
+///
+/// # Example
+/// ```ignore
+/// let value: f64 = parse_or_err!(parts[0], "timestamp");
+/// let count: usize = parse_or_err!(input, "count", usize);
+/// ```
+#[macro_export]
+macro_rules! parse_or_err {
+    ($value:expr, $field:expr) => {
+        $value.parse().map_err(|_| format!("Invalid {}: {}", $field, $value))?
+    };
+    ($value:expr, $field:expr, $ty:ty) => {
+        $value.parse::<$ty>().map_err(|_| format!("Invalid {}: {}", $field, $value))?
+    };
+}
+
+/// Macro for mapping errors with format string
+///
+/// # Example
+/// ```ignore
+/// let file = File::open(path).map_err_fmt!("Failed to open file")?;
+/// let data = read().map_err_fmt!("Read error")?;
+/// ```
+#[macro_export]
+macro_rules! map_err_fmt {
+    ($msg:expr) => {
+        |e| format!("{}: {}", $msg, e)
+    };
+}
+
 /// Macro for defining feature-gated code blocks
 ///
 /// # Example
@@ -300,6 +331,117 @@ macro_rules! feature_gate {
         #[cfg(feature = $feat)]
         {
             $block
+        }
+    };
+}
+
+/// Macro for scoped timing measurements
+///
+/// # Example
+/// ```ignore
+/// let duration = scoped_timer!("operation", { expensive_computation() });
+/// let (result, elapsed) = scoped_timer_result!("fetch", { fetch_data() });
+/// ```
+#[macro_export]
+macro_rules! scoped_timer {
+    ($name:expr, $block:block) => {{
+        let start = std::time::Instant::now();
+        let result = { $block };
+        let elapsed = start.elapsed();
+        log::debug!("{} took {:?}", $name, elapsed);
+        result
+    }};
+}
+
+/// Macro for timing with result capture
+#[macro_export]
+macro_rules! scoped_timer_result {
+    ($name:expr, $block:block) => {{
+        let start = std::time::Instant::now();
+        let result = { $block };
+        let elapsed = start.elapsed();
+        (result, elapsed)
+    }};
+}
+
+/// Macro for safe mutex lock with context
+///
+/// # Example
+/// ```ignore
+/// let data = safe_lock!(my_mutex, "failed to lock data");
+/// ```
+#[macro_export]
+macro_rules! safe_lock {
+    ($mutex:expr) => {
+        $mutex.lock().expect("Mutex poisoned")
+    };
+    ($mutex:expr, $msg:expr) => {
+        $mutex.lock().expect($msg)
+    };
+}
+
+/// Macro for prefixed logging
+///
+/// # Example
+/// ```ignore
+/// log_prefixed!(info, "RerunViewer", "Initialized successfully");
+/// log_prefixed!(warn, "Estimator", "Frame dropped: {}", reason);
+/// ```
+#[macro_export]
+macro_rules! log_prefixed {
+    (info, $prefix:expr, $($arg:tt)*) => {
+        log::info!("[{}] {}", $prefix, format!($($arg)*))
+    };
+    (warn, $prefix:expr, $($arg:tt)*) => {
+        log::warn!("[{}] {}", $prefix, format!($($arg)*))
+    };
+    (error, $prefix:expr, $($arg:tt)*) => {
+        log::error!("[{}] {}", $prefix, format!($($arg)*))
+    };
+    (debug, $prefix:expr, $($arg:tt)*) => {
+        log::debug!("[{}] {}", $prefix, format!($($arg)*))
+    };
+    (trace, $prefix:expr, $($arg:tt)*) => {
+        log::trace!("[{}] {}", $prefix, format!($($arg)*))
+    };
+}
+
+/// Macro for unwrapping Option with custom message
+///
+/// # Example
+/// ```ignore
+/// let value = unwrap_or_log!(maybe_value, "missing configuration");
+/// let item = unwrap_or_return!(option, None, "item not found");
+/// ```
+#[macro_export]
+macro_rules! unwrap_or_log {
+    ($option:expr, $msg:expr) => {
+        match $option {
+            Some(val) => val,
+            None => {
+                log::warn!("Option is None: {}", $msg);
+                return;
+            }
+        }
+    };
+}
+
+/// Macro for Option unwrap with early return
+#[macro_export]
+macro_rules! unwrap_or_return {
+    ($option:expr, $return_val:expr) => {
+        match $option {
+            Some(val) => val,
+            None => return $return_val,
+        }
+    };
+    ($option:expr, $return_val:expr, $msg:expr) => {
+        match $option {
+            Some(val) => val,
+            None => {
+                log::debug!("{}", $msg);
+                return $return_val;
+            }
         }
     };
 }
@@ -394,5 +536,65 @@ mod tests {
     fn test_assert_in_range_macro_fails() {
         let value = 1.5;
         assert_in_range!(value, 0.0, 1.0);
+    }
+
+    #[test]
+    fn test_parse_or_err_macro() {
+        let result: Result<i32, String> = (|| {
+            let value = parse_or_err!("42", "number");
+            Ok(value)
+        })();
+        assert_eq!(result.unwrap(), 42);
+
+        let result: Result<f64, String> = (|| {
+            let value = parse_or_err!("3.14", "pi", f64);
+            Ok(value)
+        })();
+        assert!((result.unwrap() - 3.14).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_map_err_fmt_macro() {
+        let result: Result<i32, String> = Err("error".to_string());
+        let mapped = result.map_err(map_err_fmt!("Operation failed"));
+        assert_eq!(mapped.unwrap_err(), "Operation failed: error");
+    }
+
+    #[test]
+    fn test_scoped_timer_result() {
+        let (result, elapsed) = scoped_timer_result!("test_op", { 
+            std::thread::sleep(std::time::Duration::from_micros(100));
+            42 
+        });
+        assert_eq!(result, 42);
+        assert!(elapsed.as_micros() >= 50); // Allow some tolerance
+    }
+
+    #[test]
+    fn test_safe_lock() {
+        use std::sync::Mutex;
+        let mutex = Mutex::new(42);
+        let value = safe_lock!(mutex);
+        assert_eq!(*value, 42);
+    }
+
+    #[test]
+    fn test_unwrap_or_return_some() {
+        fn test_fn(opt: Option<i32>) -> i32 {
+            let value = unwrap_or_return!(opt, -1);
+            value * 2
+        }
+        assert_eq!(test_fn(Some(21)), 42);
+        assert_eq!(test_fn(None), -1);
+    }
+
+    #[test]
+    fn test_unwrap_or_return_none() {
+        fn test_fn(opt: Option<i32>) -> Option<i32> {
+            let value = unwrap_or_return!(opt, None, "no value");
+            Some(value * 2)
+        }
+        assert_eq!(test_fn(Some(21)), Some(42));
+        assert_eq!(test_fn(None), None);
     }
 }

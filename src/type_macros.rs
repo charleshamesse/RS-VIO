@@ -174,8 +174,8 @@ macro_rules! batch_op {
 macro_rules! focal_length {
     ($fx:expr, $fy:expr) => {
         (
-            crate::dimensioned!(struct FocalLengthX(f64);),
-            crate::dimensioned!(struct FocalLengthY(f64);),
+            $crate::dimensioned!(struct FocalLengthX(f64);),
+            $crate::dimensioned!(struct FocalLengthY(f64);),
         )
     };
     ($f:expr) => {{
@@ -189,8 +189,8 @@ macro_rules! focal_length {
 macro_rules! principal_point {
     ($cx:expr, $cy:expr) => {{
         (
-            crate::dimensioned!(struct PrincipalPointX(f64);),
-            crate::dimensioned!(struct PrincipalPointY(f64);),
+            $crate::dimensioned!(struct PrincipalPointX(f64);),
+            $crate::dimensioned!(struct PrincipalPointY(f64);),
         )
     }};
 }
@@ -257,6 +257,85 @@ macro_rules! numeric_bounds {
             $val
         }
     }};
+}
+
+/// Macro for common derive combinations
+///
+/// # Example
+/// ```ignore
+/// common_derives!(MyStruct); // Expands to #[derive(Debug, Clone)]
+/// common_derives!(MyEnum, with_copy); // Expands to #[derive(Debug, Clone, Copy)]
+/// ```
+#[macro_export]
+macro_rules! common_derives {
+    // Base: Debug + Clone
+    () => {
+        #[derive(Debug, Clone)]
+    };
+    (with_copy) => {
+        #[derive(Debug, Clone, Copy)]
+    };
+    (with_eq) => {
+        #[derive(Debug, Clone, PartialEq, Eq)]
+    };
+    (with_ord) => {
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+    };
+}
+
+/// Macro for collecting iterator results with type inference
+///
+/// # Example
+/// ```ignore
+/// let values: Vec<_> = collect_vec!(iter.map(|x| x * 2));
+/// let points = collect_vec!([f32; 3], positions.iter().map(to_3d));
+/// ```
+#[macro_export]
+macro_rules! collect_vec {
+    ($iter:expr) => {
+        $iter.collect::<Vec<_>>()
+    };
+    ([$ty:ty; $n:expr], $iter:expr) => {
+        $iter.collect::<Vec<[$ty; $n]>>()
+    };
+    ($ty:ty, $iter:expr) => {
+        $iter.collect::<Vec<$ty>>()
+    };
+}
+
+/// Macro for initializing collections with capacity
+///
+/// # Example
+/// ```ignore
+/// let vec = init_vec!(100);  // Vec::with_capacity(100)
+/// let map = init_map!();     // HashMap::new()
+/// let map = init_map!(String, i32, 50);  // HashMap::with_capacity(50)
+/// ```
+#[macro_export]
+macro_rules! init_vec {
+    ($capacity:expr) => {
+        Vec::with_capacity($capacity)
+    };
+    ($ty:ty, $capacity:expr) => {
+        Vec::<$ty>::with_capacity($capacity)
+    };
+}
+
+/// Macro for HashMap/BTreeMap initialization
+#[macro_export]
+macro_rules! init_map {
+    () => {
+        std::collections::HashMap::new()
+    };
+    (btree) => {
+        std::collections::BTreeMap::new()
+    };
+    ($key:ty, $val:ty) => {
+        std::collections::HashMap::<$key, $val>::new()
+    };
+    ($key:ty, $val:ty, $capacity:expr) => {
+        std::collections::HashMap::<$key, $val>::with_capacity($capacity)
+    };
 }
 
 #[cfg(test)]
@@ -364,5 +443,36 @@ mod tests {
         assert_eq!(coeffs.len(), 4);
         assert!(eps_eq!(coeffs[0], 0.1));
         assert!(eps_eq!(coeffs[3], 0.4));
+    }
+
+    #[test]
+    fn test_collect_vec() {
+        let values = collect_vec!((0..5).map(|x| x * 2));
+        assert_eq!(values, vec![0, 2, 4, 6, 8]);
+
+        let points = collect_vec!([f32; 2], vec![[1.0f32, 2.0], [3.0, 4.0]].into_iter());
+        assert_eq!(points.len(), 2);
+    }
+
+    #[test]
+    fn test_init_vec() {
+        let vec: Vec<i32> = init_vec!(100);
+        assert_eq!(vec.capacity(), 100);
+        assert_eq!(vec.len(), 0);
+
+        let vec = init_vec!(f64, 50);
+        assert_eq!(vec.capacity(), 50);
+    }
+
+    #[test]
+    fn test_init_map() {
+        let map: std::collections::HashMap<String, i32> = init_map!();
+        assert!(map.is_empty());
+
+        let map = init_map!(String, i32, 100);
+        assert!(map.capacity() >= 100);
+
+        let btree: std::collections::BTreeMap<i32, String> = init_map!(btree);
+        assert!(btree.is_empty());
     }
 }

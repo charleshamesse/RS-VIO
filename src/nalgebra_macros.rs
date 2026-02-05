@@ -253,6 +253,68 @@ macro_rules! pose_inverse {
     }};
 }
 
+/// Calculate Euclidean distance (L2 norm)
+///
+/// # Example
+/// ```ignore
+/// let dist = euclidean_distance!(x, y, z);  // sqrt(x^2 + y^2 + z^2)
+/// let dist_2d = euclidean_distance!(dx, dy);  // sqrt(dx^2 + dy^2)
+/// ```
+#[macro_export]
+macro_rules! euclidean_distance {
+    ($x:expr, $y:expr) => {{
+        let x = $x as f64;
+        let y = $y as f64;
+        (x.powi(2) + y.powi(2)).sqrt()
+    }};
+    ($x:expr, $y:expr, $z:expr) => {{
+        let x = $x as f64;
+        let y = $y as f64;
+        let z = $z as f64;
+        (x.powi(2) + y.powi(2) + z.powi(2)).sqrt()
+    }};
+}
+
+/// Calculate squared norm (avoids sqrt for performance)
+///
+/// # Example
+/// ```ignore
+/// let dist_sq = squared_norm!(dx, dy);  // dx^2 + dy^2
+/// let dist_sq = squared_norm!(dx, dy, dz);  // dx^2 + dy^2 + dz^2
+/// ```
+#[macro_export]
+macro_rules! squared_norm {
+    ($x:expr, $y:expr) => {{
+        let x = $x as f64;
+        let y = $y as f64;
+        x.powi(2) + y.powi(2)
+    }};
+    ($x:expr, $y:expr, $z:expr) => {{
+        let x = $x as f64;
+        let y = $y as f64;
+        let z = $z as f64;
+        x.powi(2) + y.powi(2) + z.powi(2)
+    }};
+}
+
+/// Normalize a vector to unit length
+///
+/// # Example
+/// ```ignore
+/// let (nx, ny, nz) = normalize_vec!(x, y, z);
+/// ```
+#[macro_export]
+macro_rules! normalize_vec {
+    ($x:expr, $y:expr, $z:expr) => {{
+        let norm = euclidean_distance!($x, $y, $z);
+        if norm > 1e-10 {
+            (($x as f64) / norm, ($y as f64) / norm, ($z as f64) / norm)
+        } else {
+            (0.0, 0.0, 0.0)
+        }
+    }};
+}
+
 #[cfg(test)]
 mod tests {
     use nalgebra as na;
@@ -318,5 +380,18 @@ mod tests {
         let point = na::Vector3::new(1.0, 0.5, -2.0);
         let proj = project_pinhole!(point, fx=500.0, fy=500.0, cx=320.0, cy=240.0);
         assert!(proj.is_none());
+    }
+
+    #[test]
+    fn test_euclidean_distance() {
+        let dist = euclidean_distance!(1.0, 2.0, 3.0);
+        let expected = (1.0f64.powi(2) + 2.0f64.powi(2) + 3.0f64.powi(2)).sqrt();
+        assert!((dist - expected).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_squared_norm() {
+        let norm_sq = squared_norm!(3.0, 4.0);
+        assert_eq!(norm_sq, 25.0);
     }
 }

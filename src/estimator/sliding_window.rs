@@ -21,6 +21,14 @@ use std::collections::HashMap;
 use std::collections::VecDeque;
 use rayon::prelude::*;
 
+/// Type alias for bundle adjustment residuals: (landmark variable, keyframe variable, factor, loss function)
+type BundleAdjustmentResidual = (
+    Arc<String>,
+    Option<Arc<String>>,
+    BundleAdjustmentFactor,
+    Option<Box<dyn apex_solver::core::loss_functions::LossFunction + Send>>,
+);
+
 /// Sliding window of keyframes for bundle adjustment optimization.
 ///
 /// Maintains a fixed-size window of keyframes and manages the optimization
@@ -221,7 +229,7 @@ impl SlidingWindow {
                 // Use a tuple structure for residuals to avoid allocating Vec<String>
                 // (lm_var, Option<kf_var>, factor, loss)
                 // Stores Arc<String> instead of String to avoid duplication
-                let mut local_residuals: Vec<(Arc<String>, Option<Arc<String>>, BundleAdjustmentFactor, Option<Box<dyn apex_solver::core::loss_functions::LossFunction + Send>>)> = Vec::with_capacity(300);
+                let mut local_residuals: Vec<BundleAdjustmentResidual> = Vec::with_capacity(300);
 
                 // Add KF pose
                 let kf_var = Arc::new(format!("KF_{}", id_frame));
