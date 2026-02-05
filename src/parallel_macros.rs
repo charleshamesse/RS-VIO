@@ -277,8 +277,6 @@ macro_rules! with_timeout {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_par_map() {
         let data = vec![1, 2, 3, 4, 5];

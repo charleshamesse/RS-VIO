@@ -255,7 +255,6 @@ macro_rules! pose_inverse {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use nalgebra as na;
 
     #[test]

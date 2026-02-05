@@ -261,8 +261,6 @@ macro_rules! numeric_bounds {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_safe_convert_f64_to_f32() {
         let val = 1.5_f64;

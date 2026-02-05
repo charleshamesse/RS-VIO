@@ -416,8 +416,6 @@ macro_rules! simd_lanes {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_target_detection() {
         // These are compile-time checks, so we just verify they compile

@@ -270,7 +270,6 @@ macro_rules! stress_test {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     #[test]
     fn test_assert_all_macro() {

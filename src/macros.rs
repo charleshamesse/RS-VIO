@@ -356,8 +356,6 @@ macro_rules! builder_with_defaults {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_intrinsics_macro() {
         let intrinsics = intrinsics!(fx: 500.0, fy: 500.0, cx: 320.0, cy: 240.0);

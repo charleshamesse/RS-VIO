@@ -150,8 +150,6 @@ macro_rules! filter_config {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn test_get_or_default_macro() {
         let some_value = Some(42);
