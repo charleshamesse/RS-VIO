@@ -13,6 +13,12 @@ pub mod type_macros;
 #[macro_use]
 pub mod target_macros;
 
+#[macro_use]
+pub mod nalgebra_macros;
+
+#[macro_use]
+pub mod parallel_macros;
+
 pub mod datasets;
 pub mod estimator;
 pub mod evaluation;
