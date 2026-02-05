@@ -1,3 +1,15 @@
+#[macro_use]
+pub mod macros;
+
+#[macro_use]
+pub mod config_macros;
+
+#[macro_use]
+pub mod test_macros;
+
+#[macro_use]
+pub mod type_macros;
+
 pub mod datasets;
 pub mod estimator;
 pub mod evaluation;
