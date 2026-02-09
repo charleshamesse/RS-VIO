@@ -9289,6 +9289,7 @@ dependencies = [
  "rerun",
  "serde",
  "serde_yaml",
+ "signal-transforms",
 ]
 
 [[package]]
@@ -9665,6 +9666,15 @@ checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
 dependencies = [
  "errno",
  "libc",
+]
+
+[[package]]
+name = "signal-transforms"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "386d388326fb69bbed4ffc93d109d9a45293bc38d8a64df8a0e9e815c40f0810"
+dependencies = [
+ "nalgebra 0.33.2",
 ]
 
 [[package]]

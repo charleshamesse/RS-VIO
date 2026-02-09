@@ -385,6 +385,8 @@ pub fn track_point_at_level(
         }
         
         if let Some(res) = dp.residual(grayscale_image, &transformed_pat) {
+            // let lambda = 
+
             let inc = -dp.h_se2_inv_j_se2_t * res;
 
             // avoid NaN in increment (leads to SE2::exp crashing)

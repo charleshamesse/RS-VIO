@@ -17,7 +17,7 @@ pub struct Pattern52 {
     pub pattern_matrix: na::SMatrix<f32, 2, PATTERN52_SIZE>,
 
     // FPN addition
-    pub basis: na::SMatrix<f32, 52, 2>,
+    // pub basis: na::SMatrix<f32, 52, 2>,
 }
 impl Pattern52 {
     pub const PATTERN_RAW: [[f32; 2]; PATTERN52_SIZE] = [
@@ -182,9 +182,9 @@ impl Pattern52 {
             h_se2_inv_j_se2_t: na::SMatrix::<f32, 3, 52>::zeros(),
             pattern_scale_down,
             pattern_matrix,
-            basis,
+            // basis,
         };
-        p.set_basis(greyscale_image, &mut basis);
+        // p.set_basis(greyscale_image, &mut basis);
 
         p.set_data_jac_se2(greyscale_image, &mut j_se2);
         let h_se2 = j_se2.transpose() * j_se2;

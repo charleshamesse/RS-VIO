@@ -83,6 +83,11 @@ This is my current plan, subject to change over time. Contributions are welcome 
 - [ ] ViVID++ dataset player
 - [ ] Visual-Thermal matching
 
+### Monocular initialization
+- [ ] Homography testing
+- [ ] Depth anything v3
+<!-- - [ ]  -->
+
 
 *: This will be used mostly for rigs with bad IMUs or poorly sync'd / poorly calibrated IMUs
 
