@@ -4,6 +4,7 @@ pub mod estimator;
 pub mod feature_tracker;
 pub mod optimization;
 pub mod types; 
+pub mod imu;
 pub mod common;
 pub mod denoise;
 
